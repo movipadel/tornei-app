@@ -70,7 +70,7 @@ function LineupCard({ match, teamId, roster, onSaved, focused }: {
   }
   return <article id={`lineup-${match.matchId}`} className={`${styles.captainMatchCard}${focused ? ` ${styles.captainMatchFocus}` : ""}`}>
     <strong>Giornata {match.roundNumber} · vs {match.opponentName}</strong>
-    <p className={styles.muted}>{match.status === "postponed" ? "Da recuperare · formazione modificabile fino alla chiusura del recupero"
+    <p className={styles.muted}>{match.status === "postponed" ? "Rinviata · in attesa della data del recupero"
       : `${match.scheduledAt ? matchTime(match.scheduledAt) : "Data da definire"} · ${match.venueName ?? "Sede da definire"}`}</p>
     {match.status === "scheduled" && match.lineupDeadline ? <p className={styles.muted}>Scadenza formazione: {matchTime(match.lineupDeadline)}</p> : null}
     <p className={styles.muted}>{match.ownLineup ? `Formazione inviata · revisione ${match.ownLineup.revision}: ${match.ownLineup.players.map((player) => player.displayName).join(" · ")}` : "Formazione non ancora inviata"}</p>
@@ -81,7 +81,7 @@ function LineupCard({ match, teamId, roster, onSaved, focused }: {
       <button type="button" className={styles.captainAction} disabled={busy || selected.length !== 2} onClick={() => void submit()}>
         {match.ownLineup ? "Modifica formazione" : "Schiera formazione"}
       </button>
-    </> : <p className={styles.muted}>{match.lineupLocked ? "Formazione bloccata" : "Formazione non ancora disponibile"}</p>}
+    </> : <p className={styles.muted}>{match.status === "postponed" ? "Potrai inviare la formazione dopo la nuova programmazione" : match.lineupLocked ? "Formazione bloccata" : "Formazione non ancora disponibile"}</p>}
     <p className={styles.muted}>Avversari: {match.opponentLineup ? match.opponentLineup.state === "submitted" ? match.opponentLineup.players.join(" · ") : match.opponentLineup.label : "Formazione riservata"}</p>
   </article>;
 }
@@ -169,7 +169,7 @@ export function CaptainMatchActions({ teamId, roster, lineupMatches, resultMatch
   resultMatches: CaptainResultMatch[]; onSaved: () => void; focusMatchId?: string | null;
 }) {
   const scheduled = lineupMatches.filter((match) => match.status === "scheduled" && match.canSubmitLineup);
-  const postponed = lineupMatches.filter((match) => match.status === "postponed" && match.canSubmitLineup);
+  const postponed = lineupMatches.filter((match) => match.status === "postponed");
   const urgentResults = resultMatches.filter((match) => match.status !== "postponed" && (match.canSubmitResult || match.canContestResult));
   const recoveryResults = resultMatches.filter((match) => match.status === "postponed" && (match.canSubmitResult || match.canContestResult));
   const submittedResults = resultMatches.filter((match) => !match.canSubmitResult && !match.canContestResult);

@@ -76,11 +76,15 @@ test("C: without urgent results, the next scheduled lineup is first", () => {
   assert.match(render().html, /Nessun incontro da gestire al momento/);
 });
 
-test("D: postponed recovery result and lineup precede scheduled and future lineups", () => {
-  const recoveryLineup = { ...scheduled(3), matchId: "recovery", status: "postponed", scheduledAt: null, lineupDeadline: null };
-  const { html, headings } = render([scheduled(5), scheduled(6), recoveryLineup], [result("recovery", { status: "postponed" })]);
+test("D: undated postponed match remains informational before future lineups", () => {
+  const recoveryLineup = { ...scheduled(3), matchId: "recovery", status: "postponed", scheduledAt: null,
+    lineupDeadline: null, canSubmitLineup: false, lineupLocked: true };
+  const { html, headings } = render([scheduled(5), scheduled(6), recoveryLineup]);
   assert.deepEqual(headings, ["Recuperi da giocare", "Prossimo incontro", "Altri incontri programmati"]);
-  assert.ok(html.indexOf('id="result-recovery"') < html.indexOf('id="lineup-recovery"'));
+  assert.doesNotMatch(html, /id="result-recovery"/);
+  assert.match(html, /Rinviata · in attesa della data del recupero/);
+  assert.match(html, /Potrai inviare la formazione dopo la nuova programmazione/);
+  assert.doesNotMatch(html.split('id="lineup-recovery"')[1].split('id="lineup-g5"')[0], /Schiera formazione|Modifica formazione/);
   assert.ok(html.indexOf('id="lineup-recovery"') < html.indexOf('id="lineup-g5"'));
 });
 

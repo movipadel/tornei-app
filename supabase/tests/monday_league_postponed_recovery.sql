@@ -78,7 +78,7 @@ DECLARE
   b_players constant uuid[]:=ARRAY['a7500000-0000-4000-8000-000000000003','a7500000-0000-4000-8000-000000000004']::uuid[];
   c_players constant uuid[]:=ARRAY['a7500000-0000-4000-8000-000000000005','a7500000-0000-4000-8000-000000000006']::uuid[];
   d_players constant uuid[]:=ARRAY['a7500000-0000-4000-8000-000000000007','a7500000-0000-4000-8000-000000000008']::uuid[];
-  lineups jsonb; results jsonb; before_standings jsonb; after_standings jsonb; v_result jsonb; readiness jsonb; failed boolean;
+  lineups jsonb; results jsonb; before_standings jsonb; after_standings jsonb; v_result jsonb; readiness jsonb; failed boolean; venue uuid;
 BEGIN
   -- G3 had an accepted lineup; its original date then passed before postponement.
   PERFORM public.league_write_lineup(captain_a,NULL,g3,team_a,a_players,NULL);
@@ -91,11 +91,11 @@ BEGIN
     OR (SELECT lineups_locked_at FROM public.league_matches WHERE id=g3) IS NULL
   THEN RAISE EXCEPTION 'RECOVERY_G3_POSTPONE_STATE'; END IF;
 
-  -- Both captains see the future G4 and separate G3 recovery. No LIMIT 1 gate.
+  -- Both captains see future G4; undated G3 is visible but informational.
   lineups:=public.league_get_captain_lineup_matches(captain_a,team_a);
   IF jsonb_array_length(lineups)<>3
     OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(lineups) x
-      WHERE x->>'matchId'=g3::text AND x->>'status'='postponed' AND (x->>'canSubmitLineup')::boolean)
+      WHERE x->>'matchId'=g3::text AND x->>'status'='postponed' AND NOT (x->>'canSubmitLineup')::boolean)
     OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(lineups) x
       WHERE x->>'matchId'=g4::text AND x->>'status'='scheduled' AND (x->>'canSubmitLineup')::boolean)
   THEN RAISE EXCEPTION 'RECOVERY_MULTI_MATCH_A %',lineups; END IF;
@@ -131,15 +131,17 @@ BEGIN
 
   PERFORM public.league_write_lineup(captain_a,NULL,g4,team_a,a_players,NULL);
   PERFORM public.league_write_lineup(captain_b,NULL,g4_b,team_b,b_players,NULL);
-  PERFORM public.league_write_lineup(captain_a,NULL,g3,team_a,ARRAY[a_players[2],a_players[1]],NULL);
-  PERFORM public.league_write_lineup(captain_b,NULL,g3,team_b,b_players,NULL);
-  IF (SELECT revision FROM public.league_lineups WHERE match_id=g3 AND team_id=team_a AND status='current')<>2
+  failed:=false; BEGIN
+    PERFORM public.league_write_lineup(captain_a,NULL,g3,team_a,ARRAY[a_players[2],a_players[1]],NULL);
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN failed:=SQLERRM='ML_LINEUP_LOCKED'; END;
+  IF NOT failed THEN RAISE EXCEPTION 'RECOVERY_UNDATED_LINEUP_ACCEPTED'; END IF;
+  IF (SELECT revision FROM public.league_lineups WHERE match_id=g3 AND team_id=team_a AND status='current')<>1
     OR (SELECT revision FROM public.league_lineups WHERE match_id=g4 AND team_id=team_a AND status='current')<>1
     OR (SELECT count(*) FROM public.league_lineups WHERE match_id=g4 AND status='current')<>1
     OR (SELECT count(*) FROM public.league_lineups WHERE match_id=g4_b AND status='current')<>1
   THEN RAISE EXCEPTION 'RECOVERY_LINEUPS_NOT_INDEPENDENT'; END IF;
 
-  -- G5 has both lineups before postponement; they survive and both can revise.
+  -- G5 has both lineups before postponement; they survive but cannot be revised yet.
   PERFORM public.league_write_lineup(captain_a,NULL,g5,team_a,a_players,NULL);
   PERFORM public.league_write_lineup(captain_d,NULL,g5,team_d,d_players,NULL);
   PERFORM public.league_set_match_workflow_state(admin,g5,
@@ -147,20 +149,35 @@ BEGIN
   lineups:=public.league_get_captain_lineup_matches(captain_a,team_a);
   IF (SELECT count(*) FROM jsonb_array_elements(lineups) x WHERE x->>'status'='postponed')<>2
   THEN RAISE EXCEPTION 'RECOVERY_TWO_POSTPONED'; END IF;
+  failed:=false; BEGIN
+    PERFORM public.league_write_lineup(captain_a,NULL,g5,team_a,ARRAY[a_players[2],a_players[1]],NULL);
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN failed:=SQLERRM='ML_LINEUP_LOCKED'; END;
+  IF NOT failed THEN RAISE EXCEPTION 'RECOVERY_SECOND_UNDATED_LINEUP_ACCEPTED'; END IF;
+  SELECT venue_id INTO venue FROM public.league_matches WHERE id=g4;
+  PERFORM public.league_reschedule_postponed_match(admin,g5,
+    (SELECT schedule_version FROM public.league_matches WHERE id=g5),
+    (now() AT TIME ZONE 'Europe/Rome')::date+14,'20:00',venue,'Recupero G5 concordato');
   PERFORM public.league_write_lineup(captain_a,NULL,g5,team_a,ARRAY[a_players[2],a_players[1]],NULL);
   PERFORM public.league_write_lineup(captain_d,NULL,g5,team_d,ARRAY[d_players[2],d_players[1]],NULL);
   IF (SELECT count(*) FROM public.league_lineups WHERE match_id=g5 AND status='current')<>2
     OR (SELECT count(*) FROM public.league_lineups WHERE match_id=g5 AND revision=2)<>2
   THEN RAISE EXCEPTION 'RECOVERY_BOTH_PRESERVED_AND_REVISED'; END IF;
 
-  -- A separate recovery began with neither lineup; a first submission still works.
+  -- A separate recovery begins with neither lineup; the first waits for a new date.
   PERFORM public.league_set_match_workflow_state(admin,g3_cd,
     (SELECT schedule_version FROM public.league_matches WHERE id=g3_cd),'postponed','Nuovo recupero');
   IF EXISTS(SELECT 1 FROM public.league_lineups WHERE match_id=g3_cd)
   THEN RAISE EXCEPTION 'RECOVERY_EMPTY_INITIAL_LINEUPS'; END IF;
+  failed:=false; BEGIN
+    PERFORM public.league_write_lineup(captain_c,NULL,g3_cd,team_c,c_players,NULL);
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN failed:=SQLERRM='ML_LINEUP_LOCKED'; END;
+  IF NOT failed THEN RAISE EXCEPTION 'RECOVERY_FIRST_LINEUP_WITHOUT_DATE'; END IF;
+  PERFORM public.league_reschedule_postponed_match(admin,g3_cd,
+    (SELECT schedule_version FROM public.league_matches WHERE id=g3_cd),
+    (now() AT TIME ZONE 'Europe/Rome')::date+21,'20:00',venue,'Recupero G3 CD concordato');
   PERFORM public.league_write_lineup(captain_c,NULL,g3_cd,team_c,c_players,NULL);
   IF (SELECT count(*) FROM public.league_lineups WHERE match_id=g3_cd AND status='current')<>1
-  THEN RAISE EXCEPTION 'RECOVERY_FIRST_LINEUP_WITHOUT_DATE'; END IF;
+  THEN RAISE EXCEPTION 'RECOVERY_FIRST_LINEUP_AFTER_DATE'; END IF;
   IF EXISTS(SELECT 1 FROM public.league_notification_events
     WHERE match_id=g3 AND event_type IN ('lineup_reminder','match_reminder','missing_result_reminder'))
   THEN RAISE EXCEPTION 'RECOVERY_POSTPONED_DATE_REMINDER'; END IF;
@@ -174,13 +191,29 @@ BEGIN
     WHERE x->>'match_id'=g3::text AND x->>'reason'='Partita rinviata')
   THEN RAISE EXCEPTION 'RECOVERY_PHASE_PREMATURELY_READY %',readiness; END IF;
   results:=public.league_get_captain_result_matches(captain_a,team_a);
-  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(results) x
-    WHERE x->>'matchId'=g3::text AND (x->>'canSubmitResult')::boolean)
-  THEN RAISE EXCEPTION 'RECOVERY_RESULT_CONTEXT %',results; END IF;
+  IF EXISTS(SELECT 1 FROM jsonb_array_elements(results) x WHERE x->>'matchId'=g3::text)
+  THEN RAISE EXCEPTION 'RECOVERY_UNDATED_RESULT_CONTEXT %',results; END IF;
   failed:=false; BEGIN
     PERFORM public.league_captain_submit_result(captain_b,g3,'[{"homeGames":6,"awayGames":2},{"homeGames":6,"awayGames":3}]');
   EXCEPTION WHEN SQLSTATE 'P0001' THEN failed:=SQLERRM='ML_HOME_CAPTAIN_REQUIRED'; END;
   IF NOT failed THEN RAISE EXCEPTION 'RECOVERY_AWAY_RESULT_AUTH'; END IF;
+  failed:=false; BEGIN
+    PERFORM public.league_captain_submit_result(captain_a,g3,
+      '[{"homeGames":6,"awayGames":2},{"homeGames":6,"awayGames":3}]');
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN failed:=SQLERRM='ML_RESULT_SUBMISSION_NOT_OPEN'; END;
+  IF NOT failed THEN RAISE EXCEPTION 'RECOVERY_UNDATED_RESULT_ACCEPTED'; END IF;
+  PERFORM public.league_reschedule_postponed_match(admin,g3,
+    (SELECT schedule_version FROM public.league_matches WHERE id=g3),
+    (now() AT TIME ZONE 'Europe/Rome')::date+28,'20:00',venue,'Recupero G3 concordato');
+  PERFORM public.league_write_lineup(captain_a,NULL,g3,team_a,ARRAY[a_players[2],a_players[1]],NULL);
+  PERFORM public.league_write_lineup(captain_b,NULL,g3,team_b,b_players,NULL);
+  IF (SELECT revision FROM public.league_lineups WHERE match_id=g3 AND team_id=team_a AND status='current')<>2
+  THEN RAISE EXCEPTION 'RECOVERY_LINEUP_REOPEN_FAILED'; END IF;
+  UPDATE public.league_matches SET scheduled_at=now()-interval '2 hours' WHERE id=g3;
+  results:=public.league_get_captain_result_matches(captain_a,team_a);
+  IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(results) x
+    WHERE x->>'matchId'=g3::text AND (x->>'canSubmitResult')::boolean)
+  THEN RAISE EXCEPTION 'RECOVERY_RESULT_CONTEXT %',results; END IF;
   v_result:=public.league_captain_submit_result(captain_a,g3,
     '[{"homeGames":6,"awayGames":2},{"homeGames":6,"awayGames":3}]');
   IF (v_result->>'status')<>'submitted'

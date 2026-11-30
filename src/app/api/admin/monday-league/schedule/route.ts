@@ -24,5 +24,10 @@ export async function GET(request: Request) {
     .select("id,round_id,home_team_id,away_team_id,venue_id,scheduled_at,schedule_version,match_status,current_result_id,current_special_outcome_id")
     .in("round_id", roundIds).order("created_at") : { data: [], error: null };
   if (matchError) return NextResponse.json({ error: matchError.message }, { status: 500 });
-  return NextResponse.json({ data: { season, phases: phases ?? [], phase, rounds: rounds ?? [], matches: matches ?? [], teams: teams ?? [], venues: venues ?? [] } });
+  const matchIds = (matches ?? []).map((match) => match.id);
+  const { data: recoveryEvents, error: recoveryError } = matchIds.length
+    ? await sb.from("league_audit_events").select("entity_id").eq("event_type", "match_rescheduled").in("entity_id", matchIds)
+    : { data: [], error: null };
+  if (recoveryError) return NextResponse.json({ error: recoveryError.message }, { status: 500 });
+  return NextResponse.json({ data: { season, phases: phases ?? [], phase, rounds: rounds ?? [], matches: matches ?? [], teams: teams ?? [], venues: venues ?? [], recoveryMatchIds: [...new Set((recoveryEvents ?? []).map((event) => event.entity_id))] } });
 }
