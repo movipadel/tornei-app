@@ -37,6 +37,6 @@ export function DailySlotsDetail(){
    <div className={css.summary}><strong>{data.total}</strong><span>orari disponibili<br/>in {data.venueCount} Padellerie</span></div>
    {data.state==='empty'?<PublicState kind="empty" title="Nessun orario disponibile" message="L’ultima acquisizione valida non contiene altri orari per oggi."/>:<div className={css.venues}>{data.venues.map(v=><PublicCard key={v.id} className={css.venue}><h2><MapPin size={22} aria-hidden/><span>{v.name}</span></h2><div className={css.chips} aria-label={`Orari ${v.name}`}>{v.slots.map(t=><span className={css.chip} key={t}>{t}</span>)}</div></PublicCard>)}</div>}
   </>}
-  <a className={`${publicStyles.button} ${publicStyles.primary} ${css.booking}`} href="https://wansport.com/venues" target="_blank" rel="noopener noreferrer">Prenota su Wansport <ExternalLink size={17} aria-hidden/></a>
+  <Link className={`${publicStyles.button} ${publicStyles.primary} ${css.booking}`} href="/prenota">Prenota il tuo campo <ExternalLink size={17} aria-hidden/></Link>
  </main>;
 }
