@@ -1,0 +1,5 @@
+import {guardAdmin} from '@/lib/adminGuard';
+import {dailySlotsBridge} from '@/lib/daily-slots/admin-bridge.mjs';
+export const dynamic='force-dynamic';
+export async function GET(req:Request){const denied=await guardAdmin(req);if(denied)return denied;return dailySlotsBridge('admin');}
+export async function PUT(req:Request){const denied=await guardAdmin(req);if(denied)return denied;if(req.headers.get('origin')!==new URL(req.url).origin||req.headers.get('sec-fetch-site')==='cross-site')return Response.json({error:'FORBIDDEN'},{status:403});if(req.headers.get('content-type')?.split(';')[0]!=='application/json')return new Response(null,{status:415});let length=0;const chunks:Uint8Array[]=[];if(!req.body)return new Response(null,{status:400});const reader=req.body.getReader();try{while(true){const {value,done}=await reader.read();if(done)break;length+=value.length;if(length>8192){await reader.cancel();return new Response(null,{status:413});}chunks.push(value);}}finally{reader.releaseLock();}return dailySlotsBridge('admin',{method:'PUT',body:Buffer.concat(chunks).toString('utf8')});}

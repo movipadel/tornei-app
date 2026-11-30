@@ -1,0 +1,1 @@
+import {guardAdmin} from '@/lib/adminGuard';import {dailySlotsBridge} from '@/lib/daily-slots/admin-bridge.mjs';export const dynamic='force-dynamic';export async function GET(req:Request){const denied=await guardAdmin(req);if(denied)return denied;return dailySlotsBridge('poster');}

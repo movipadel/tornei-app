@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {currentAvailability} from '../src/lib/dailySlots.ts';
+const now=Date.parse('2026-11-29T18:30:00+01:00');
+const dto={state:'available',date:'2026-11-29',acquiredAt:'2026-11-29T10:00:00+01:00',venues:[{id:'manta',slots:['20:00','20:00']},{id:'saluzzo',slots:['18:30','20:00','21:30']},{id:'revello',slots:['20:00']}]};
+test('Rome time, dedup, venue order and counts use the same model',()=>{const d=currentAvailability(dto,now);assert.equal(d.total,3);assert.equal(d.venueCount,2);assert.deepEqual(d.venues.map(v=>v.id),['saluzzo','manta']);assert.deepEqual(d.venues[0].slots,['20:00','21:30']);});
+test('midnight and invalid acquisition never look like zero availability',()=>{for(const input of [null,{...dto,date:'2026-11-28'},{...dto,acquiredAt:'bad'},{...dto,venues:[{id:'saluzzo',slots:['25:00']}]}])assert.equal(currentAvailability(input,now).state,'unavailable');assert.equal(currentAvailability(dto,Date.parse('2026-11-30T00:00:00+01:00')).state,'unavailable');});
+test('valid empty acquisition and elapsed slots remain distinct from unavailable',()=>{assert.equal(currentAvailability({...dto,venues:[]},now).state,'empty');assert.equal(currentAvailability(dto,Date.parse('2026-11-29T23:59:00+01:00')).state,'empty');});
+test('summer includes Revello; invalid cap refused',()=>{assert.equal(currentAvailability({...dto,date:'2026-07-08',acquiredAt:'2026-07-08T10:00:00+02:00'},Date.parse('2026-07-08T18:30:00+02:00')).venueCount,3);assert.equal(currentAvailability({...dto,venues:[{id:'saluzzo',slots:Array.from({length:9},(_,i)=>`${10+i}:00`)}]},now).state,'unavailable');});
+test('Home insertion preserves order and new UI uses no poster or database client',async()=>{const home=await readFile(new URL('../src/app/page.tsx',import.meta.url),'utf8');assert.ok(home.indexOf('aria-label="Azioni principali"')<home.indexOf('<DailySlotsCard'));assert.ok(home.indexOf('<DailySlotsCard')<home.indexOf('title="Tornei in evidenza"'));const ui=await readFile(new URL('../src/components/public/DailySlots.tsx',import.meta.url),'utf8');assert.doesNotMatch(ui,/<img|\.webp|\.jpg|supabase|service_role/);});
