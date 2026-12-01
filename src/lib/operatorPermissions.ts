@@ -76,6 +76,20 @@ export const OPERATOR_PERMISSIONS = [
     group: "competitions",
     destination: "/admin/monday-league",
   },
+  {
+    key: "daily_slots.view",
+    label: "Daily Slots",
+    description: "Consulta le disponibilità e condividi la locandina corrente.",
+    group: "operations",
+    destination: "/staff/daily-slots",
+  },
+  {
+    key: "lessons.manage",
+    label: "Lezioni disponibili",
+    description: "Gestisci le proposte e condividi le locandine.",
+    group: "operations",
+    destination: "/admin/lezioni",
+  },
 ] as const;
 
 export type OperatorPermission = (typeof OPERATOR_PERMISSIONS)[number];

@@ -1,0 +1,264 @@
+{
+  "width": 1080,
+  "height": 1920,
+  "font": "fonts/Lato-Bold.ttf",
+  "colors": {
+    "white": "#FFFFFF",
+    "cyan": "#00C9EC"
+  },
+  "jpeg": {
+    "quality": 92,
+    "chromaSubsampling": "4:4:4",
+    "progressive": true
+  },
+  "logo": {
+    "x": 67,
+    "y": 62,
+    "width": 468
+  },
+  "logoRemovalSource": {
+    "x": 54,
+    "y": 42,
+    "width": 425,
+    "height": 135
+  },
+  "title1": {
+    "x": 65,
+    "y": 338,
+    "width": 570,
+    "height": 86,
+    "size": 112,
+    "min": 59
+  },
+  "title2": {
+    "x": 65,
+    "y": 441,
+    "width": 570,
+    "height": 86,
+    "size": 108,
+    "min": 59
+  },
+  "con": {
+    "x": 69,
+    "y": 556,
+    "width": 440,
+    "height": 31,
+    "size": 32,
+    "min": 32
+  },
+  "name": {
+    "x": 69,
+    "y": 599,
+    "width": 470,
+    "height": 46,
+    "size": 50,
+    "min": 35
+  },
+  "qualification": {
+    "x": 69,
+    "y": 654,
+    "width": 470,
+    "height": 33,
+    "size": 28,
+    "min": 23
+  },
+  "description": {
+    "x": 69,
+    "y": 704,
+    "width": 450,
+    "height": 120,
+    "size": 32,
+    "min": 26,
+    "leading": 1.12
+  },
+  "date": {
+    "x": 185,
+    "y": 958,
+    "width": 305,
+    "height": 48,
+    "size": 29,
+    "min": 23,
+    "leading": 1.05
+  },
+  "time": {
+    "x": 254,
+    "y": 1050,
+    "width": 246,
+    "height": 65,
+    "size": 29,
+    "min": 26,
+    "leading": 1.15
+  },
+  "venue": {
+    "x": 185,
+    "y": 1153,
+    "width": 275,
+    "height": 83,
+    "size": 37,
+    "min": 26,
+    "leading": 1.12
+  },
+  "availability": {
+    "x": 185,
+    "y": 1278,
+    "width": 275,
+    "height": 85,
+    "size": 41,
+    "min": 27,
+    "leading": 1.12
+  },
+  "foregroundY": 1640,
+  "teachers": {
+    "claudio": {
+      "file": "CLAUDIO_FABBRI.png",
+      "first": "CLAUDIO",
+      "last": "FABBRI",
+      "qualification": "ISTRUTTORE I° GRADO FITP",
+      "x": 500,
+      "y": 260,
+      "height": 1425
+    },
+    "erika": {
+      "file": "ERIKA_CASTELLO.png",
+      "first": "ERIKA",
+      "last": "CASTELLO",
+      "qualification": "ISTRUTTRICE CERTIFICATA PTR",
+      "x": 500,
+      "y": 260,
+      "height": 1425
+    },
+    "lorenzo": {
+      "file": "LORENZO_FRAIRE.png",
+      "first": "LORENZO",
+      "last": "FRAIRE",
+      "qualification": "ISTRUTTORE CERTIFICATO PTR",
+      "x": 500,
+      "y": 260,
+      "height": 1425
+    }
+  },
+  "fonts": {
+    "black": "fonts/Montserrat-BlackItalic.ttf",
+    "heavy": "fonts/Montserrat-ExtraBold.ttf",
+    "italic": "fonts/Montserrat-SemiBoldItalic.ttf"
+  },
+  "titleDot": {
+    "radius": 10,
+    "gap": 12
+  },
+  "reinforcement": {
+    "x": 185,
+    "y": 916,
+    "width": 305,
+    "height": 29,
+    "size": 32,
+    "min": 24,
+    "leading": 1.05
+  },
+  "timePrefix": {
+    "x": 185,
+    "y": 1050,
+    "width": 60,
+    "height": 32,
+    "size": 27,
+    "min": 26
+  },
+  "bannerBottom": 1818,
+  "infoRows": {
+    "date": {
+      "centerY": 957,
+      "top": 907,
+      "bottom": 1007
+    },
+    "time": {
+      "centerY": 1076,
+      "top": 1027,
+      "bottom": 1125
+    },
+    "venue": {
+      "centerY": 1194,
+      "top": 1144,
+      "bottom": 1244
+    },
+    "availability": {
+      "centerY": 1315,
+      "top": 1264,
+      "bottom": 1366
+    },
+    "level": {
+      "centerY": 1418,
+      "top": 1374,
+      "bottom": 1462
+    }
+  },
+  "terminalFade": {
+    "claudio": {
+      "start": 1600,
+      "end": 1684
+    },
+    "erika": {
+      "start": 1620,
+      "end": 1684
+    },
+    "lorenzo": {
+      "start": 1600,
+      "end": 1684
+    }
+  },
+  "levelLabel": {
+    "x": 185,
+    "y": 1380,
+    "width": 305,
+    "height": 24,
+    "size": 29,
+    "min": 26
+  },
+  "levelValue": {
+    "x": 185,
+    "y": 1413,
+    "width": 305,
+    "height": 51,
+    "size": 29,
+    "min": 24,
+    "leading": 1.04
+  },
+  "levelIcon": {
+    "cx": 111.5,
+    "cy": 1418,
+    "rings": [
+      27,
+      17
+    ],
+    "stroke": 4,
+    "color": "#00E5F0",
+    "source": {
+      "left": 61,
+      "top": 1264,
+      "width": 102,
+      "height": 102
+    },
+    "left": 61,
+    "top": 1367,
+    "ringInner": 43,
+    "ringOuter": 51
+  },
+  "levelSeparator": {
+    "source": {
+      "left": 146,
+      "top": 1370,
+      "width": 340,
+      "height": 8
+    },
+    "left": 146,
+    "top": 1472
+  },
+  "audienceCombined": {
+    "x": 185,
+    "y": 1380,
+    "width": 305,
+    "height": 80,
+    "size": 29,
+    "min": 24,
+    "leading": 1.35
+  }
+}

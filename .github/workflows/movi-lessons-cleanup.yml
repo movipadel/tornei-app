@@ -1,0 +1,18 @@
+name: MOVI Lessons Cleanup
+on:
+  schedule:
+    - cron: "5 3 * * *"
+  workflow_dispatch:
+jobs:
+  cleanup:
+    if: vars.MOVI_LESSONS_CLEANUP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove expired lesson offers
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          test -n "$CRON_SECRET"
+          curl --fail --silent --show-error --max-time 20 --request POST \
+            --header "Authorization: Bearer $CRON_SECRET" \
+            "https://app.movipadel.it/api/cron/movi-lessons-cleanup"

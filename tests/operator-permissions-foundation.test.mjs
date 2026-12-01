@@ -23,17 +23,20 @@ const ids = {
   staff: "10000000-0000-4000-8000-000000000002",
 };
 
-test("V1 catalogue is exact, typed at runtime, and uses human labels", () => {
+test("Staff catalogue retains the original keys and adds the two explicit grants", () => {
   assert.deepEqual(
     OPERATOR_PERMISSIONS.map((item) => item.key),
     [
       "scanner.manage", "tournaments.manage", "circuits.manage", "players.manage",
       "requests.manage", "padelleria.manage", "communications.manage",
       "moviback.manage", "partners.manage", "store.manage", "monday_league.manage",
+      "daily_slots.view", "lessons.manage",
     ],
   );
   assert.ok(OPERATOR_PERMISSIONS.every((item) => item.label && item.description));
   assert.equal(isOperatorPermissionKey("scanner.manage"), true);
+  assert.equal(isOperatorPermissionKey("daily_slots.view"), true);
+  assert.equal(isOperatorPermissionKey("lessons.manage"), true);
   assert.equal(isOperatorPermissionKey("root.everything"), false);
 });
 

@@ -12,6 +12,7 @@ export const DELEGATED_ADMIN_PAGE_PREFIXES = [
   ["/admin/store/products", "store.manage"],
   ["/admin/store-orders", "store.manage"],
   ["/admin/monday-league", "monday_league.manage"],
+  ["/admin/lezioni", "lessons.manage"],
 ] as const satisfies ReadonlyArray<readonly [string, OperatorPermissionKey]>;
 
 export function delegatedAdminPagePermission(pathname: string): OperatorPermissionKey | null {

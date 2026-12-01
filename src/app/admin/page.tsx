@@ -13,6 +13,7 @@ type DashboardArea = { id: string; title: string; description: string; tone: "da
 const areas: DashboardArea[] = [
   { id: "daily", title: "Operatività quotidiana", description: "Le attività da presidiare ogni giorno, dalle richieste al contatto con i giocatori.", tone: "daily", featured: true, cards: [
     { title: "MOVI DAILY SLOTS", description: "Disponibilità, campi, programmazione e pubblicazioni.", href: "/admin/daily-slots", icon: CalendarDays },
+    { title: "Lezioni disponibili", description: "Proposte dei maestri e locandine da condividere.", href: "/admin/lezioni", icon: CalendarDays },
     { title: "Richieste Gioca / Allenati", description: "Gestisci richieste di partite e allenamenti.", href: "/admin/requests", icon: CalendarDays },
     { title: "Giocatori", description: "Anagrafica, livello e preferenze di gioco.", href: "/admin/players", icon: UsersRound },
     { title: "Scanner QR Code", description: "Accredita punti o scansiona codici premio.", href: "/staff", icon: ScanLine },

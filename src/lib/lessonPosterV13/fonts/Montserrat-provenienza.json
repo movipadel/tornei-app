@@ -1,0 +1,22 @@
+[
+  {
+    "file": "fonts/Montserrat-BlackItalic.ttf",
+    "sha256": "ba072e896619782f65f2d4329b7de7326d253a905654981b8cb1a2f9a9ecd31b",
+    "source": "https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-BlackItalic.ttf"
+  },
+  {
+    "file": "fonts/Montserrat-ExtraBold.ttf",
+    "sha256": "d3ac6a843d3ba6d5cafd44cf39e437055c8aed7e261010f595f57d3c7b3e2c1b",
+    "source": "https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-ExtraBold.ttf"
+  },
+  {
+    "file": "fonts/Montserrat-SemiBoldItalic.ttf",
+    "sha256": "210b2e7882fee6db983bab33a7c98418b709592189c128e3c7a40026f4ccb80e",
+    "source": "https://raw.githubusercontent.com/JulietaUla/Montserrat/master/fonts/ttf/Montserrat-SemiBoldItalic.ttf"
+  },
+  {
+    "file": "fonts/Montserrat-OFL.txt",
+    "sha256": "8b7141c03fa4f8d44e6345d5d4931709290f0f67875e452e95ac1fd3a027802e",
+    "source": "https://raw.githubusercontent.com/JulietaUla/Montserrat/master/OFL.txt"
+  }
+]

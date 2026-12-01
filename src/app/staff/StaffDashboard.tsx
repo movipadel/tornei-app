@@ -17,6 +17,8 @@ const icons: Record<OperatorPermission["key"], LucideIcon> = {
   "partners.manage": Store,
   "store.manage": ShoppingBag,
   "monday_league.manage": Trophy,
+  "daily_slots.view": CalendarDays,
+  "lessons.manage": CalendarDays,
 };
 
 export function StaffDashboard({ operator, modules }: { operator: CurrentOperator; modules: readonly OperatorPermission[] }) {

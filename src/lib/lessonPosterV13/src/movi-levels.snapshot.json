@@ -1,0 +1,20 @@
+{
+  "source": "D:/PROGETTI-APP/tornei-app/src/lib/playerProfile.ts",
+  "labelsSource": "D:/PROGETTI-APP/tornei-app/src/components/PlayerProfileFields.tsx",
+  "sourceSha256": "1cb6421b45b82defb0b54b0e0d280de203a0486665f63e2136baa5546663911f",
+  "labelsSourceSha256": "26f974ac6875d802010449e58536eb70a95eb8f4f61b2bdc0fd99bb9b6f94416",
+  "descriptive": {
+    "principiante": "Principiante",
+    "intermedio": "Intermedio",
+    "avanzato": "Avanzato"
+  },
+  "numeric": {
+    "2.0": "Avanzato",
+    "2.5": "Avanzato",
+    "3.0": "Intermedio",
+    "3.5": "Intermedio",
+    "4.0": "Intermedio",
+    "4.5": "Principiante",
+    "5.0": "Principiante"
+  }
+}

@@ -1,0 +1,9 @@
+.page{max-width:900px;margin:0 auto;padding:24px 16px 96px;color:var(--text-primary,#eef5ff)}
+.page h1{font-size:clamp(1.7rem,5vw,2.4rem);margin:18px 0 8px}
+.page section{margin:16px 0;padding:16px;border:1px solid #7990ad66;border-radius:16px;background:#102034}
+.page h2{font-size:1.15rem;margin:0 0 8px}
+.venues{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+.poster{display:block;width:min(100%,360px);height:auto;border-radius:12px;margin:12px auto}
+.actions{display:flex;flex-wrap:wrap;gap:12px}
+.actions button{border:0;border-radius:12px;padding:12px 16px;background:#00c9ec;color:#071521;font-weight:700;cursor:pointer}
+.actions button:disabled{opacity:.55}

@@ -1,0 +1,31 @@
+.homeCard{display:flex;align-items:center;gap:14px;min-height:100px;padding:20px;border-radius:20px;background:linear-gradient(115deg,#11233a,#193454);color:#fff;text-decoration:none;border:1px solid #536e92}
+.homeTitle{flex:1;align-self:center}
+.homeCard strong{font-size:clamp(1.15rem,4vw,1.5rem)}
+.homeIcon{width:48px;height:48px;display:grid;place-items:center;border-radius:14px;color:#051b25;background:#00c9ec}
+.page{max-width:1120px;margin:0 auto;padding:24px 16px 100px;color:#f6f9ff}
+.back{color:inherit}
+.header{padding:24px 0 16px}
+.header p{font-size:.8rem;letter-spacing:.15em;color:#00c9ec;font-weight:800}
+.header h1{font-size:clamp(2rem,7vw,3.8rem);margin:8px 0}
+.header span{color:#d4e5f5}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:18px}
+.card{display:flex;flex-direction:column;overflow:hidden;border-radius:20px;background:#102239;border:1px solid #536e92;box-shadow:0 12px 30px #0003}
+.card::before{content:"";display:block;height:4px;background:var(--lesson-color)}
+.body{display:flex;flex:1;flex-direction:column;padding:20px}
+.commercialTitle{margin:0;color:#fff;font-size:clamp(1.35rem,4vw,1.75rem);font-weight:900;line-height:1.12}
+.commercialTitle span{color:var(--lesson-color)}
+.teacherName{margin:18px 0 2px;font-size:1.25rem}
+.qualification{margin:0;color:#d3ddeb;font-size:.87rem}
+.description{margin:16px 0;line-height:1.55;color:#f6f9ff}
+.divider{border:0;border-top:1px solid #536e92;margin:16px 0}
+.infoRow{display:flex;align-items:flex-start;gap:10px;margin:12px 0;line-height:1.4}
+.infoRow svg{flex:none;color:#d3ddeb}
+.infoRow time,.reinforcement{display:block}
+.reinforcement{color:var(--lesson-color);font-size:.77rem;letter-spacing:.06em}
+.timeRow{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;width:100%}
+.timeRow small{color:#d3ddeb;font-size:.82rem;white-space:nowrap}
+.seats{margin:16px 0 0;color:var(--lesson-color);font-weight:800}
+.level,.group{margin:8px 0 0;color:#d3ddeb}
+.contact{display:flex;align-items:center;justify-content:space-between;margin-top:auto;border-radius:11px;padding:12px 15px;background:#25d366;color:#052915;text-decoration:none;font-weight:800;min-height:44px}
+.content{padding-bottom:20px}
+@media(max-width:390px){.homeCard{padding:15px;gap:9px}.homeIcon{width:42px;height:42px}}

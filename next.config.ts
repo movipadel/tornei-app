@@ -18,6 +18,9 @@ const withPWA = nextPwa({
 });
 
 const nextConfig: NextConfig = {
+  outputFileTracingIncludes: {
+    "/api/admin/lessons/*/poster": ["./src/lib/lessonPosterV13/fonts/*.ttf", "./src/lib/lessonPosterV13/ASSET_PRONTI/*.png"],
+  },
   serverExternalPackages: [
     "@resvg/resvg-js",
     "@resvg/resvg-js-win32-x64-msvc",
