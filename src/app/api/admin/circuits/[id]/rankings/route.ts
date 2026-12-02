@@ -1,28 +1,10 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { guardOperatorPermission } from "@/lib/operatorAuthorization";
+import { buildCanonicalCircuitRanking } from "@/lib/circuitCanonicalRanking";
+import { fetchCompleteCircuitResults, loadCircuitRankingIdentities, type FullCircuitResult } from "@/lib/circuitCanonicalRankingServer";
 
 export const runtime = "nodejs";
-
-type RankingRow = {
-  player_key: string;
-  player_name: string;
-  total_points: number;
-  events_played: number;
-};
-
-type CircuitResultRow = {
-  ranking_group_id: string;
-  player_key: string | null;
-  player_name: string | null;
-  player_phone: string | null;
-  points: number | null;
-  placement: number | null;
-  source_tournament_id: string | null;
-  tournament_name: string | null;
-  tournament_type: string | null;
-  tournament_date: string | null;
-};
 
 type PlayedStageResult = {
   player_key: string;
@@ -79,33 +61,18 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     return NextResponse.json({ error: groupsErr.message }, { status: 500 });
   }
 
-  const resultsByGroupId = new Map<string, CircuitResultRow[]>();
+  const resultsByGroupId = new Map<string, FullCircuitResult[]>();
   const groupIds = (groups ?? []).map((group) => group.id);
-
+  let allResults: FullCircuitResult[];
+  let canonicalIdentities: Awaited<ReturnType<typeof loadCircuitRankingIdentities>>;
+  try {
+    allResults = await fetchCompleteCircuitResults(sb, groupIds);
+    canonicalIdentities = await loadCircuitRankingIdentities(sb, allResults);
+  } catch {
+    return NextResponse.json({ error: "Classifica non disponibile" }, { status: 503 });
+  }
   if (groupIds.length > 0) {
-    const { data: allResults, error: resultsErr } = await sb
-      .from("circuit_results")
-      .select(
-        `
-        ranking_group_id,
-        player_key,
-        player_name,
-        player_phone,
-        points,
-        placement,
-        source_tournament_id,
-        tournament_name,
-        tournament_type,
-        tournament_date
-      `
-      )
-      .in("ranking_group_id", groupIds);
-
-    if (resultsErr) {
-      return NextResponse.json({ error: resultsErr.message }, { status: 500 });
-    }
-
-    for (const row of (allResults ?? []) as CircuitResultRow[]) {
+    for (const row of allResults) {
       const current = resultsByGroupId.get(row.ranking_group_id) ?? [];
       current.push(row);
       resultsByGroupId.set(row.ranking_group_id, current);
@@ -117,32 +84,11 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   for (const group of groups ?? []) {
     const typedResults = resultsByGroupId.get(group.id) ?? [];
 
-    const byPlayer = new Map<string, RankingRow>();
     const playedStagesMap = new Map<string, PlayedStage>();
 
     for (const row of typedResults) {
       const playerKey = String(row.player_key ?? "");
       if (!playerKey) continue;
-
-      const current = byPlayer.get(playerKey) ?? {
-        player_key: playerKey,
-        player_name: String(row.player_name ?? "-"),
-        total_points: 0,
-        events_played: 0,
-      };
-
-      current.total_points += Number(row.points ?? 0);
-
-      // Conta una tappa per riga risultato.
-      // Con la unique constraint (ranking_group_id, source_tournament_id, player_key) va bene.
-      current.events_played += 1;
-
-      // Tiene il nome più recente/non vuoto
-      if (row.player_name) {
-        current.player_name = String(row.player_name);
-      }
-
-      byPlayer.set(playerKey, current);
 
       const stageKey = [
         String(row.source_tournament_id ?? ""),
@@ -170,15 +116,12 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       playedStagesMap.set(stageKey, stage);
     }
 
-    const ranking = Array.from(byPlayer.values())
-      .sort((a, b) => {
-        if (b.total_points !== a.total_points) return b.total_points - a.total_points;
-        return a.player_name.localeCompare(b.player_name, "it");
-      })
-      .map((row, index) => ({
-        position: index + 1,
-        ...row,
-      }));
+    const { ranking, diagnostics } = buildCanonicalCircuitRanking(typedResults, canonicalIdentities);
+    if (diagnostics.duplicate_canonical_stage_results.length) {
+      console.error("CIRCUIT_RANKING_DUPLICATE_CANONICAL_STAGE", {
+        group_id: group.id, count: diagnostics.duplicate_canonical_stage_results.length,
+      });
+    }
 
     const played_stages = Array.from(playedStagesMap.values())
       .map((stage) => ({

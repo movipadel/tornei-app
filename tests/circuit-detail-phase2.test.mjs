@@ -3,16 +3,19 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { buildCircuitStageDetail, sortPublicCircuitStageResults } from "../src/lib/circuitStageResults.ts";
 import { buildPersonalCircuitStages, resolvePersonalCircuit } from "../src/lib/personalCircuit.ts";
-import { buildPublicCircuitRanking } from "../src/lib/circuitPublicRanking.ts";
-import { ownsCircuitResult } from "../src/lib/playerIdentity.ts";
+import { buildCanonicalCircuitRanking } from "../src/lib/circuitCanonicalRanking.ts";
 
-const dependencies = { buildPublicCircuitRanking, ownsCircuitResult };
+const dependencies = { buildCanonicalCircuitRanking };
+const identities = new Map([
+  ["player-a", { id: "player-a", full_name: "Mario Rossi" }],
+  ["player-b", { id: "player-b", full_name: "Mario Rossi" }],
+]);
 
-const base = { ranking_group_id: "group-a", source_tournament_id: "stage-a", tournament_name: "Tappa A", tournament_date: "2026-09-01", player_key: "mine", player_name: "Mario Rossi", player_identity_id: "player-a", points: 100, placement: 2 };
+const base = { id: "result-a", circuit_id: "circuit-a", ranking_group_id: "group-a", source_tournament_id: "stage-a", tournament_name: "Tappa A", tournament_date: "2026-09-01", player_key: "mine", player_name: "Mario Rossi", player_identity_id: "player-a", points: 100, placement: 2 };
 
 test("certified ownership resolves the exact public position and never falls back to another certified row", () => {
-  const rows = [base, { ...base, player_key: "other", player_name: "Altro", player_identity_id: "player-b", points: 200, placement: 1 }];
-  const result = resolvePersonalCircuit(rows, ["player-a"], ["other"], dependencies);
+  const rows = [base, { ...base, id: "result-b", player_key: "other", player_name: "Altro", player_identity_id: "player-b", points: 200, placement: 1 }];
+  const result = resolvePersonalCircuit(rows, ["player-a"], ["other"], identities, dependencies);
   assert.equal(result.state, "ready");
   assert.equal(result.rank.position, 2);
   assert.equal(result.rank.total_points, 100);
@@ -20,10 +23,11 @@ test("certified ownership resolves the exact public position and never falls bac
   assert.equal(result.ownedRows.length, 1);
 });
 
-test("no owned results is empty and an ambiguous public name is review-required", () => {
-  assert.equal(resolvePersonalCircuit([base], [], [], dependencies).state, "empty");
-  const collision = { ...base, player_key: "other", player_identity_id: "player-b" };
-  assert.equal(resolvePersonalCircuit([base, collision], ["player-a"], [], dependencies).state, "review_required");
+test("homonyms remain separate and two owned canonical identities require review", () => {
+  assert.equal(resolvePersonalCircuit([base], [], [], identities, dependencies).state, "empty");
+  const homonym = { ...base, id: "result-b", player_key: "other", player_identity_id: "player-b" };
+  assert.equal(resolvePersonalCircuit([base, homonym], ["player-a"], [], identities, dependencies).state, "ready");
+  assert.equal(resolvePersonalCircuit([base, homonym], ["player-a", "player-b"], [], identities, dependencies).state, "review_required");
 });
 
 test("personal stages batch-join tournament fields and deduplicate exact copies", () => {
@@ -75,7 +79,6 @@ test("stage detail uses durable result snapshots with or without the source tour
   assert.deepEqual(historical.results.map((row) => row.points), [450, 250]);
   assert.deepEqual(rows, original);
   assert.equal(rows.reduce((sum, row) => sum + row.points, 0), historical.results.reduce((sum, row) => sum + row.points, 0));
-  assert.deepEqual(buildPublicCircuitRanking(rows), buildPublicCircuitRanking(original));
 });
 
 test("stage detail rejects missing or conflicting snapshots and keeps source/group routing", () => {

@@ -3,11 +3,10 @@ import { editorialJson } from "@/lib/padelleriaServer";
 import { buildPersonalCircuitStages, resolvePersonalCircuit, type PersonalCircuitResult } from "@/lib/personalCircuit";
 import { resolvePlayerIdentityScope } from "@/lib/playerIdentityServer";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { buildPublicCircuitRanking } from "@/lib/circuitPublicRanking";
-import { ownsCircuitResult } from "@/lib/playerIdentity";
+import { fetchCompleteCircuitResults, loadCircuitRankingIdentities } from "@/lib/circuitCanonicalRankingServer";
+import { buildCanonicalCircuitRanking } from "@/lib/circuitCanonicalRanking";
 
 export const dynamic = "force-dynamic";
-const RESULT_CAP = 900;
 
 export async function GET(req: Request, ctx: { params: Promise<{ slug: string }> }) {
   const identity = await getCurrentMoviUser();
@@ -26,27 +25,25 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string }>
     const circuitResult = await sb.from("circuits").select("id,slug,status").eq("slug", slug).maybeSingle();
     if (circuitResult.error) throw new Error("Circuito non disponibile");
     if (!circuitResult.data) return editorialJson({ error: "Circuito non trovato" }, 404);
+    const circuitId = circuitResult.data.id;
 
     const groupResult = await sb.from("circuit_ranking_groups")
       .select("id,circuit_id,category,level")
       .eq("id", groupId)
-      .eq("circuit_id", circuitResult.data.id)
+      .eq("circuit_id", circuitId)
       .maybeSingle();
     if (groupResult.error) throw new Error("Classifica non disponibile");
     if (!groupResult.data) return editorialJson({ error: "Classifica non trovata" }, 404);
 
-    const [{ playerIds, legacyKeys }, resultQuery] = await Promise.all([
+    const [{ playerIds, legacyKeys }, allResults] = await Promise.all([
       resolvePlayerIdentityScope(identity.public_user_id),
-      sb.from("circuit_results")
-        .select("ranking_group_id,source_tournament_id,tournament_name,tournament_date,player_key,player_name,player_identity_id,points,placement")
-        .eq("circuit_id", circuitResult.data.id)
-        .eq("ranking_group_id", groupId)
-        .limit(RESULT_CAP + 1),
+      fetchCompleteCircuitResults(sb, [groupId]),
     ]);
-    if (resultQuery.error || !resultQuery.data || resultQuery.data.length > RESULT_CAP) throw new Error("Risultati non disponibili");
-
-    const rows = resultQuery.data as PersonalCircuitResult[];
-    const resolution = resolvePersonalCircuit(rows, playerIds, legacyKeys, { buildPublicCircuitRanking, ownsCircuitResult });
+    const rows: PersonalCircuitResult[] = allResults
+      .filter((row) => row.circuit_id === circuitId)
+      .map((row) => ({ ...row, player_key: row.player_key ?? "" }));
+    const canonicalIdentities = await loadCircuitRankingIdentities(sb, rows);
+    const resolution = resolvePersonalCircuit(rows, playerIds, legacyKeys, canonicalIdentities, { buildCanonicalCircuitRanking });
     const group = { id: groupResult.data.id, category: groupResult.data.category, level: groupResult.data.level };
     if (resolution.state === "empty") {
       return editorialJson({ state: "empty", group, message: "Non hai ancora giocato tappe in questa classifica.", stages: [] });

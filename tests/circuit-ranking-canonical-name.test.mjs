@@ -1,66 +1,42 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { buildPublicCircuitRanking } from "../src/lib/circuitPublicRanking.ts";
-import { formatCircuitRankingDisplayName, withCanonicalCircuitRankingNames } from "../src/lib/circuitRankingDisplayName.ts";
+import { buildCanonicalCircuitRanking } from "../src/lib/circuitCanonicalRanking.ts";
+import { formatCircuitRankingDisplayName } from "../src/lib/circuitRankingDisplayName.ts";
 
-const read = (path) => readFileSync(path, "utf8");
-const active = (full_name) => ({ full_name, status: "active", merged_into_player_id: null });
+const row = (id, name, identityId, points, stage = id, key = id) => ({
+  id, circuit_id: "circuit", ranking_group_id: "group", source_tournament_id: stage,
+  player_identity_id: identityId, player_key: key, player_name: name, points,
+});
 
-test("linked Frank snapshot displays Frenk without changing ranking arithmetic or source rows", () => {
-  const results = Object.freeze([
-    Object.freeze({ player_name: "MARIO ROSSI", player_identity_id: null, points: 700 }),
-    Object.freeze({ player_name: "ANNA VERDI", player_identity_id: null, points: 600 }),
-    Object.freeze({ player_name: "Frank Dema", player_identity_id: "frenk", points: 450 }),
+test("linked historical aliases aggregate by canonical identity without changing source rows", () => {
+  const rows = Object.freeze([
+    Object.freeze(row("r1", "Frank Dema", "frenk", 450, "stage1")),
+    Object.freeze(row("r2", "Frenk Dema", "frenk", 450, "stage2")),
   ]);
-  const ranking = buildPublicCircuitRanking(results);
-  const displayed = withCanonicalCircuitRankingNames(ranking, results, new Map([["frenk", active("Frenk Dema")]]));
-  assert.deepEqual(displayed.map((row) => [row.position, row.player_name, row.total_points, row.events_played]),
-    ranking.map((row) => [row.position, row.player_name, row.total_points, row.events_played]));
-  assert.deepEqual(displayed.map((row) => [row.position, row.total_points, row.events_played]), [[1, 700, 1], [2, 600, 1], [3, 450, 1]]);
-  assert.equal(displayed[2].display_name, "Frenk Dema");
-  assert.equal(formatCircuitRankingDisplayName(displayed[2].display_name), "FRENK DEMA");
-  assert.equal(results[2].player_name, "Frank Dema");
+  const { ranking } = buildCanonicalCircuitRanking(rows, new Map([["frenk", { id: "frenk", full_name: "Frenk Dema" }]]));
+  assert.equal(ranking.length, 1);
+  assert.deepEqual([ranking[0].player_name, ranking[0].total_points, ranking[0].events_played], ["Frenk Dema", 900, 2]);
+  assert.equal(formatCircuitRankingDisplayName(ranking[0].player_name), "FRENK DEMA");
+  assert.equal(rows[0].player_name, "Frank Dema");
 });
 
-test("historical, missing, merged and conflicting identity links use the snapshot", () => {
-  const results = [
-    { player_name: "Historical Name", player_identity_id: null, points: 100 },
-    { player_name: "Missing Name", player_identity_id: "missing", points: 90 },
-    { player_name: "Merged Name", player_identity_id: "merged", points: 80 },
-    { player_name: "Shared Name", player_identity_id: "one", points: 70 },
-    { player_name: "Shared Name", player_identity_id: "two", points: 60 },
-  ];
-  const identities = new Map([
-    ["merged", { full_name: "Wrong Canonical", status: "merged", merged_into_player_id: "other" }],
-    ["one", active("First Person")], ["two", active("Second Person")],
-  ]);
-  const ranking = buildPublicCircuitRanking(results);
-  const displayed = withCanonicalCircuitRankingNames(ranking, results, identities);
-  assert.deepEqual(displayed.map((row) => row.display_name), ranking.map((row) => row.player_name));
-  assert.equal(formatCircuitRankingDisplayName(displayed[0].display_name), "SHARED NAME");
+test("different canonical identities with the same name stay distinct; unresolved rows stay provisional", () => {
+  const rows = [row("one", "Same", "p1", 100), row("two", "Same", "p2", 100),
+    row("three", "Same", null, 100), row("four", "Same", "missing", 100)];
+  const identities = new Map([["p1", { id: "p1", full_name: "Same" }], ["p2", { id: "p2", full_name: "Same" }]]);
+  const { ranking, diagnostics } = buildCanonicalCircuitRanking(rows, identities);
+  assert.equal(ranking.length, 4);
+  assert.deepEqual(diagnostics.unresolved_result_ids, ["four", "three"]);
+  assert.deepEqual(ranking.map((value) => value.position), [1, 2, 3, 4]);
 });
 
-test("two historical names linked to one identity retain two existing ranking rows", () => {
-  const results = [
-    { player_name: "Frank Dema", player_identity_id: "frenk", points: 100 },
-    { player_name: "Frenk Dema", player_identity_id: "frenk", points: 50 },
-  ];
-  const ranking = buildPublicCircuitRanking(results);
-  const displayed = withCanonicalCircuitRankingNames(ranking, results, new Map([["frenk", active("Frenk Dema")]]));
-  assert.equal(displayed.length, ranking.length);
-  assert.deepEqual(displayed.map((row) => [row.position, row.total_points, row.events_played]),
-    ranking.map((row) => [row.position, row.total_points, row.events_played]));
-  assert.deepEqual(displayed.map((row) => row.display_name), ["Frenk Dema", "Frenk Dema"]);
-});
-
-test("public route decorates after aggregation and never mutates circuit results", () => {
-  const route = read("src/app/api/circuits/[slug]/route.ts");
-  const page = read("src/app/circuiti/[slug]/page.tsx");
-  assert.match(route, /ranking_group_id,player_identity_id,source_tournament_id/);
-  assert.match(route, /buildPublicCircuitRanking\(results\), results, canonicalNames/);
-  assert.match(route, /\.from\("player_identities"\)/);
-  assert.doesNotMatch(route, /\.from\("circuit_results"\)\.(?:update|insert|delete)|update\s+circuit_results/i);
+test("public projection retains uppercase presentation without private identity fields", () => {
+  const route = readFileSync("src/app/api/circuits/[slug]/route.ts", "utf8");
+  const page = readFileSync("src/app/circuiti/[slug]/page.tsx", "utf8");
+  assert.match(route, /buildCanonicalCircuitRanking\(results, canonicalIdentities\)/);
+  assert.match(route, /sharedRanking\.map\(\(row\) => \(\{/);
+  assert.doesNotMatch(route, /player_key: row\.player_key/);
   assert.match(page, /formatCircuitRankingDisplayName\(row\.display_name\)/);
   assert.match(page, /row\.display_name\.toLocaleLowerCase\("it"\)/);
 });

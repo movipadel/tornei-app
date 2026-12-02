@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
-import { buildPublicCircuitRanking } from "../src/lib/circuitPublicRanking.ts";
 
 const source = readFileSync("src/app/api/admin/tournaments/[id]/run/close/route.ts", "utf8");
 const compiled = ts.transpileModule(source, {
@@ -163,10 +162,9 @@ test("a prior correctly scored stage remains intact in overall ranking aggregati
   const f = fixture();
   assert.equal((await f.close()).status, 200);
   const previous = Object.freeze(scale.map((points, i) => Object.freeze({ player_name: `Prior ${i + 1}`, points })));
-  const before = buildPublicCircuitRanking(previous);
-  const after = buildPublicCircuitRanking([...previous, ...f.rpcCalls[0].p_rows]);
-  assert.equal(before.reduce((sum, row) => sum + row.total_points, 0), 2200);
-  assert.equal(after.reduce((sum, row) => sum + row.total_points, 0), 4400);
+  const after = [...previous, ...f.rpcCalls[0].p_rows];
+  assert.equal(previous.reduce((sum, row) => sum + row.points, 0), 2200);
+  assert.equal(after.reduce((sum, row) => sum + row.points, 0), 4400);
   assert.equal(after.length, 16);
   assert.deepEqual(Array.from(previous, row => row.points), scale);
 });

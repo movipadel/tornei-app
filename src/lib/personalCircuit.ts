@@ -1,10 +1,15 @@
-type PublicRankingRow = { position: number; player_name: string; total_points: number; events_played: number };
+import type { CanonicalCircuitIdentity, CanonicalCircuitRankingRow, CircuitRankingResult, CircuitRankingDiagnostics } from "@/lib/circuitCanonicalRanking";
+
 type PersonalCircuitDependencies = {
-  buildPublicCircuitRanking: (rows: ReadonlyArray<{ player_name: string | null; points: number | null }>) => PublicRankingRow[];
-  ownsCircuitResult: (row: { player_identity_id?: string | null; player_key: string }, playerIds: readonly string[], legacyKeys: readonly string[]) => boolean;
+  buildCanonicalCircuitRanking: (
+    rows: readonly CircuitRankingResult[],
+    identities: ReadonlyMap<string, CanonicalCircuitIdentity>,
+  ) => { ranking: CanonicalCircuitRankingRow[]; diagnostics: CircuitRankingDiagnostics };
 };
 
 export type PersonalCircuitResult = {
+  id: string;
+  circuit_id: string;
   ranking_group_id: string;
   source_tournament_id: string | null;
   tournament_name: string | null;
@@ -41,26 +46,24 @@ export type PersonalCircuitStage = {
 export type PersonalCircuitResolution =
   | { state: "empty"; ownedRows: PersonalCircuitResult[] }
   | { state: "review_required"; ownedRows: PersonalCircuitResult[] }
-  | { state: "ready"; ownedRows: PersonalCircuitResult[]; rank: PublicRankingRow; totalRankedPlayers: number };
+  | { state: "ready"; ownedRows: PersonalCircuitResult[]; rank: CanonicalCircuitRankingRow; totalRankedPlayers: number };
 
 export function resolvePersonalCircuit(
   rows: readonly PersonalCircuitResult[],
   playerIds: readonly string[],
   legacyKeys: readonly string[],
+  identities: ReadonlyMap<string, CanonicalCircuitIdentity>,
   dependencies: PersonalCircuitDependencies,
 ): PersonalCircuitResolution {
-  const { buildPublicCircuitRanking, ownsCircuitResult } = dependencies;
-  const ownedRows = rows.filter((row) => ownsCircuitResult(row, playerIds, legacyKeys));
+  const ownedRows = rows.filter((row) => row.player_identity_id
+    ? Boolean(identities.get(row.player_identity_id) && playerIds.includes(identities.get(row.player_identity_id)!.id))
+    : legacyKeys.includes(row.player_key));
   if (!ownedRows.length) return { state: "empty", ownedRows };
-
-  const names = [...new Set(ownedRows.map((row) => String(row.player_name ?? "").trim()).filter(Boolean))];
-  const unambiguous = names.length === 1 && !rows.some((row) =>
-    String(row.player_name ?? "").trim() === names[0] && !ownsCircuitResult(row, playerIds, legacyKeys)
-  );
-  if (!unambiguous) return { state: "review_required", ownedRows };
-
-  const ranking = buildPublicCircuitRanking(rows);
-  const rank = ranking.find((row) => row.player_name === names[0]);
+  const { ranking } = dependencies.buildCanonicalCircuitRanking(rows, identities);
+  const keys = new Set(ownedRows.map((row) => `${row.circuit_id}:${row.ranking_group_id}:${row.player_identity_id
+    ? `identity:${identities.get(row.player_identity_id)!.id}` : `result:${row.id}`}`));
+  if (keys.size !== 1) return { state: "review_required", ownedRows };
+  const rank = ranking.find((row) => keys.has(row.ranking_key));
   return rank ? { state: "ready", ownedRows, rank, totalRankedPlayers: ranking.length } : { state: "review_required", ownedRows };
 }
 

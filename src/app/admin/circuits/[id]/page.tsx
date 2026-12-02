@@ -21,6 +21,7 @@ type CircuitInfo = {
 };
 
 type RankingEntry = {
+  ranking_key: string;
   position: number;
   player_key: string;
   player_name: string;
@@ -456,7 +457,7 @@ export default function AdminCircuitDetailPage({
                         <tbody>
                           {filteredRanking.map((row) => (
                             <tr
-                              key={`${selectedGroup.id}-${row.player_key}`}
+                              key={`${selectedGroup.id}-${row.ranking_key}`}
                               style={{ borderTop: "1px solid #e2e8f0" }}
                             >
                               <td style={tdStyle}>{row.position}</td>

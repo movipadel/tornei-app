@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { buildPublicCircuitRanking } from "../src/lib/circuitPublicRanking.ts";
+import { buildCanonicalCircuitRanking } from "../src/lib/circuitCanonicalRanking.ts";
 
 const read = (path) => readFileSync(path, "utf8");
 const migration = read("supabase/migrations/20261110100817_admin_tournament_player_identity.sql");
@@ -83,12 +83,19 @@ test("Baraonda synthetic fixture ranking and materialization remain unchanged", 
     { player_key: "phase2-user", player_name: "Utente Richieste Demo 1", points: 300 },
     { player_key: "phase2-other", player_name: "Utente Richieste Demo 2", points: 260 },
   ];
-  assert.deepEqual(buildPublicCircuitRanking(rows), [
-    { position: 1, player_name: "Utente Richieste Demo 1", total_points: 520, events_played: 2 },
-    { position: 2, player_name: "Utente Richieste Demo 2", total_points: 260, events_played: 1 },
+  const identities = new Map([
+    ["demo1", { id: "demo1", full_name: "Utente Richieste Demo 1" }],
+    ["demo2", { id: "demo2", full_name: "Utente Richieste Demo 2" }],
+  ]);
+  const fixture = rows.map((row, i) => ({ ...row, id: `result-${i}`, circuit_id: "circuit", ranking_group_id: "group",
+    source_tournament_id: `stage-${i}`, player_identity_id: i === 2 ? "demo2" : "demo1" }));
+  assert.deepEqual(buildCanonicalCircuitRanking(fixture, identities).ranking.map((row) =>
+    [row.position, row.player_name, row.total_points, row.events_played]), [
+    [1, "Utente Richieste Demo 1", 520, 2],
+    [2, "Utente Richieste Demo 2", 260, 1],
   ]);
   assert.deepEqual(rows.map((row) => row.player_key), ["phase2-user", "phase2-user", "phase2-other"]);
   assert.doesNotMatch(read("src/app/api/admin/tournaments/[id]/run/close/route.ts"), /p[12]_player_identity_id/);
-  assert.doesNotMatch(read("src/lib/circuitPublicRanking.ts"), /p[12]_player_identity_id/);
+  assert.doesNotMatch(read("src/lib/circuitCanonicalRanking.ts"), /p[12]_player_identity_id/);
   assert.doesNotMatch(migration, /(?:update|insert into|delete from)\s+(?:public\.)?circuit_results\b/i);
 });

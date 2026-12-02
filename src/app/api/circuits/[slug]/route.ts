@@ -1,5 +1,5 @@
-import { buildPublicCircuitRanking } from '@/lib/circuitPublicRanking';
-import { withCanonicalCircuitRankingNames, type RankingPlayerIdentity } from '@/lib/circuitRankingDisplayName';
+import { buildCanonicalCircuitRanking } from '@/lib/circuitCanonicalRanking';
+import { fetchCompleteCircuitResults, loadCircuitRankingIdentities, type FullCircuitResult } from '@/lib/circuitCanonicalRankingServer';
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { createRuntimePerf } from "@/lib/runtimePerf";
 import { sortPublicCircuitStageResults } from "@/lib/circuitStageResults";
@@ -18,19 +18,6 @@ type PublicStageResult = {
   player_name: string;
   points: number;
   placement: number | null;
-};
-
-type PublicResultRow = {
-  ranking_group_id: string;
-  player_identity_id: string | null;
-  source_tournament_id: string | null;
-  tournament_name: string | null;
-  tournament_type: string | null;
-  tournament_date: string | null;
-  player_name: string | null;
-  points: number | null;
-  placement: number | null;
-  created_at: string;
 };
 
 type PublicStage = {
@@ -141,40 +128,16 @@ export async function GET(
       return perf.json({ error: futureErr.message }, { status: 500 });
     }
 
-    const resultsByGroupId = new Map<string, PublicResultRow[]>();
+    const resultsByGroupId = new Map<string, FullCircuitResult[]>();
     const groupIds = (groups ?? []).map((group) => group.id);
-
+    const allResults = await perf.db(() => fetchCompleteCircuitResults(sb, groupIds));
+    const canonicalIdentities = await perf.db(() => loadCircuitRankingIdentities(sb, allResults));
     if (groupIds.length > 0) {
-      const { data: allResults, error: resultsErr } = await perf.db(() =>
-        sb
-          .from("circuit_results")
-          .select(
-            "ranking_group_id,player_identity_id,source_tournament_id,tournament_name,tournament_type,tournament_date,player_name,points,placement,created_at"
-          )
-          .in("ranking_group_id", groupIds)
-          .order("tournament_date", { ascending: false, nullsFirst: false })
-          .order("created_at", { ascending: true })
-      );
-
-      if (resultsErr) {
-        return perf.json({ error: resultsErr.message }, { status: 500 });
-      }
-
-      for (const row of (allResults ?? []) as PublicResultRow[]) {
+      for (const row of allResults) {
         const current = resultsByGroupId.get(row.ranking_group_id) ?? [];
         current.push(row);
         resultsByGroupId.set(row.ranking_group_id, current);
       }
-    }
-
-    const canonicalNames = new Map<string, RankingPlayerIdentity>();
-    const identityIds = [...new Set([...resultsByGroupId.values()].flatMap((rows) => rows.map((row) => row.player_identity_id)))]
-      .filter((id): id is string => Boolean(id));
-    for (let offset = 0; offset < identityIds.length; offset += 100) {
-      const { data: identities } = await perf.db(() => sb.from("player_identities")
-        .select("id,full_name,status,merged_into_player_id")
-        .in("id", identityIds.slice(offset, offset + 100)));
-      for (const identity of identities ?? []) canonicalNames.set(identity.id, identity);
     }
 
     const rankingGroups: PublicRankingGroup[] = [];
@@ -182,9 +145,19 @@ export async function GET(
     for (const group of groups ?? []) {
       const results = resultsByGroupId.get(group.id) ?? [];
 
-      const ranking: PublicRankingRow[] = withCanonicalCircuitRankingNames(
-        buildPublicCircuitRanking(results), results, canonicalNames,
-      );
+      const { ranking: sharedRanking, diagnostics } = buildCanonicalCircuitRanking(results, canonicalIdentities);
+      if (diagnostics.duplicate_canonical_stage_results.length) {
+        console.error("CIRCUIT_RANKING_DUPLICATE_CANONICAL_STAGE", {
+          group_id: group.id, count: diagnostics.duplicate_canonical_stage_results.length,
+        });
+      }
+      const ranking: PublicRankingRow[] = sharedRanking.map((row) => ({
+        position: row.position,
+        player_name: row.player_name,
+        display_name: row.player_name,
+        total_points: row.total_points,
+        events_played: row.events_played,
+      }));
 
       const stageMap = new Map<string, PublicStage>();
 
@@ -216,7 +189,8 @@ export async function GET(
       const played_stages: PublicStage[] = Array.from(stageMap.values()).map((stage) => ({
         ...stage,
         results: sortPublicCircuitStageResults(stage.results),
-      }));
+      })).sort((a, b) => String(b.tournament_date ?? "").localeCompare(String(a.tournament_date ?? ""), "it") ||
+        a.tournament_name.localeCompare(b.tournament_name, "it"));
 
       const groupCategory = normalizeValue(group.category);
       const groupLevel = normalizeValue(group.level);

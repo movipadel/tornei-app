@@ -8,6 +8,7 @@ export type PlayerIdentityScope = {
   userIds: string[];
   legacyKeys: string[];
   playerIds: string[];
+  resultPlayerIds: string[];
 };
 
 export async function resolvePlayerIdentityScope(userId: string): Promise<PlayerIdentityScope> {
@@ -28,5 +29,13 @@ export async function resolvePlayerIdentityScope(userId: string): Promise<Player
     throw new Error("Identity unavailable");
   }
 
-  return { userIds, legacyKeys, playerIds: linked.data.map((row) => row.id) };
+  const playerIds = linked.data.map((row) => row.id);
+  const merged = playerIds.length
+    ? await sb.from("player_identities").select("id").eq("status", "merged")
+      .in("merged_into_player_id", playerIds).limit(IDENTITY_CAP + 1)
+    : { data: [], error: null };
+  if (merged.error || !merged.data || merged.data.length > IDENTITY_CAP) {
+    throw new Error("Identity unavailable");
+  }
+  return { userIds, legacyKeys, playerIds, resultPlayerIds: [...playerIds, ...merged.data.map((row) => row.id)] };
 }

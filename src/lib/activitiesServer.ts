@@ -1,7 +1,8 @@
 import 'server-only';
-import {ownsCircuitResult} from '@/lib/playerIdentity';
 import {supabaseAdmin} from '@/lib/supabaseAdmin';
-import {buildPublicCircuitRanking} from '@/lib/circuitPublicRanking';
+import {fetchCompleteCircuitResults,loadCircuitRankingIdentities} from '@/lib/circuitCanonicalRankingServer';
+import {resolvePersonalCircuit,type PersonalCircuitResult} from '@/lib/personalCircuit';
+import {buildCanonicalCircuitRanking} from '@/lib/circuitCanonicalRanking';
 import {getPublicLeagueSnapshot} from '@/lib/monday-league/public-read-model';
 import {formatRequestValues,groupSizeLabels,romeDay,userRequestDTO,matchTypes,trainingTypes,goals,type RequestRow} from '@/lib/moviRequests';
 import type {Activity} from '@/lib/activities';
@@ -16,8 +17,8 @@ const base=(type:Activity['type'],id:string):Activity=>({id:`${type}:${id}`,type
 type Registration={id:string;tournament_id:string;is_reserve:boolean;name:string;category:string;level:string|null;date:string;time:string;location:string;closed_at:string|null};
 export async function composeActivities(userId:string):Promise<Activity[]>{
  const sb=supabaseAdmin(),today=romeDay(),now=new Date().toISOString();
- const {userIds:ids,legacyKeys:keys,playerIds}=await resolvePlayerIdentityScope(userId);
- const filters=[keys.length?`and(player_identity_id.is.null,player_key.in.(${keys.join(',')}))`:null,playerIds.length?`player_identity_id.in.(${playerIds.join(',')})`:null].filter(Boolean).join(',');
+ const {userIds:ids,legacyKeys:keys,playerIds,resultPlayerIds}=await resolvePlayerIdentityScope(userId);
+ const filters=[keys.length?`and(player_identity_id.is.null,player_key.in.(${keys.join(',')}))`:null,resultPlayerIds.length?`player_identity_id.in.(${resultPlayerIds.join(',')})`:null].filter(Boolean).join(',');
  const [rq,regs,rosters,ownResults]=await Promise.all([
   sb.from('movi_requests').select('*').in('user_id',ids).order('created_at',{ascending:false}).limit(CAP+1),
   sb.rpc('movi_activity_registrations',{p_user_id:userId}),
@@ -63,17 +64,16 @@ export async function composeActivities(userId:string):Promise<Activity[]>{
  if(gids.length){
   const groups=checked(await sb.from('circuit_ranking_groups').select('id,circuit_id,category,level').in('id',gids).limit(CAP+1));
   const cids=[...new Set(groups.map(g=>g.circuit_id))];
-  const [cs,rs,ts]=await Promise.all([
+  const [cs,results,ts]=await Promise.all([
    sb.from('circuits').select('id,name,slug,status').in('id',cids).in('status',['active','closed']).limit(CAP+1),
-   sb.from('circuit_results').select('ranking_group_id,player_key,player_name,points,player_identity_id').in('ranking_group_id',gids).limit(901),
+   fetchCompleteCircuitResults(sb,gids),
    sb.from('tournaments').select('id,circuit_id,category,level,date,time,closed_at').in('circuit_id',cids).gte('date',today).is('closed_at',null).order('date').order('time').limit(CAP+1),
   ]);
-  const circuits=checked(cs),results=checked(rs,900),stages=checked(ts);
+  const circuits=checked(cs),stages=checked(ts),canonicalIdentities=await loadCircuitRankingIdentities(sb,results);
   for(const g of groups){const c=circuits.find(c=>c.id===g.circuit_id);if(!c)continue;
-   const rows=results.filter(r=>r.ranking_group_id===g.id),own=rows.filter(r=>ownsCircuitResult(r,playerIds,keys)),names=[...new Set(own.map(r=>r.player_name.trim()))];
-   // A name-only public ranking can conflate homonyms. Never present others' points as personal.
-   const unambiguous=names.length===1&&!rows.some(r=>r.player_name.trim()===names[0]&&!ownsCircuitResult(r,playerIds,keys));
-   const rank=unambiguous?buildPublicCircuitRanking(rows).find(r=>r.player_name===names[0]):undefined;
+   const rows:PersonalCircuitResult[]=results.filter(r=>r.ranking_group_id===g.id&&r.circuit_id===c.id).map(r=>({...r,player_key:r.player_key??''}));
+   const resolution=resolvePersonalCircuit(rows,playerIds,keys,canonicalIdentities,{buildCanonicalCircuitRanking});
+   const rank=resolution.state==='ready'?resolution.rank:undefined;
    const stage=c.status==='active'?stages.find(t=>t.circuit_id===c.id&&norm(t.category)===norm(g.category)&&norm(t.level)===norm(g.level)):undefined;
    items.push({...base('circuit',g.id),tab:c.status==='closed'?'history':'upcoming',title:c.name,subtitle:`${g.category} · ${g.level}`,status:c.status,status_label:c.status==='active'?'Circuito in corso':'Circuito concluso',category:g.category,level:g.level,date:stage?.date??null,primary_meta:rank?`${rank.position}° posto · ${rank.total_points} pt`:'Classifica personale da verificare',secondary_meta:[rank?`${rank.events_played} ${rank.events_played===1?'tappa conteggiata':'tappe conteggiate'}`:'',stage?`Prossima tappa: ${stage.date}`:''].filter(Boolean).join(' · '),position:rank?.position??null,points:rank?.total_points??null,events_played:rank?.events_played??null,classification_id:g.id,sort_at:c.status==='closed'?'0000':stage?.date??'9999',cta_label:'Vedi classifica',cta_href:`/circuiti/${encodeURIComponent(c.slug)}?group=${g.id}`});
   }
