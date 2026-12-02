@@ -50,21 +50,24 @@ function clean(value,label,max,required=true) {
   if(typeof value!=='string'||!value.trim()||[...value].length>max||/[\u0000-\u001f\u007f]/u.test(value))fail('TESTO',`${label}: richiesto testo da 1 a ${max} caratteri, senza caratteri di controllo.`);
   return value.trim().replace(/\s+/gu,' ');
 }
-export function prepare(input,{now=Date.now()}={}) {
+export function prepare(input,{now=Date.now(),photoBytes}={}) {
   if(!input||typeof input!=='object')fail('INPUT','Oggetto lezione richiesto.');
   now=typeof now==='function'?now():now;
   if(!Number.isFinite(now))fail('CLOCK','Orologio non valido.');
   const type=Object.hasOwn(types,input.tipologia)?types[input.tipologia]:null;
   const approvedTeacher=Object.hasOwn(layout.teachers,input.maestro)?layout.teachers[input.maestro]:null;
-  if(!type||!approvedTeacher)fail('TIPO_MAESTRO','Tipologia o maestro non riconosciuto.');
-  // App editorial text may vary; approved photos, coordinates and artwork do not.
+  if(!type||(!approvedTeacher&&!(photoBytes instanceof Uint8Array&&photoBytes.length)))fail('TIPO_MAESTRO','Tipologia o fotografia del maestro non riconosciuta.');
+  // The approved bundled-photo branch remains unchanged; dynamic photos use its
+  // standard position and are checked against the same text collision bounds.
   const fullName=input.teacherFullName===undefined?undefined:clean(input.teacherFullName,'Maestro',100);
   const nameParts=fullName?.split(' ');
-  if(nameParts&&nameParts.length<2)fail('TESTO','Nome e cognome del maestro richiesti.');
-  const teacher={...approvedTeacher,
-    first:(nameParts?.[0]??approvedTeacher.first).toLocaleUpperCase('it-IT'),
-    last:(nameParts?.slice(1).join(' ')??approvedTeacher.last).toLocaleUpperCase('it-IT'),
-    qualification:input.teacherQualification===undefined?approvedTeacher.qualification:clean(input.teacherQualification,'Qualifica',120).toUpperCase()};
+  if((!approvedTeacher&&!nameParts)|| (nameParts&&nameParts.length<2))fail('TESTO','Nome e cognome del maestro richiesti.');
+  const baseTeacher=approvedTeacher??{x:500,y:260,height:1425,first:'',last:'',qualification:''};
+  const teacher={...baseTeacher,
+    first:(nameParts?.[0]??baseTeacher.first).toLocaleUpperCase('it-IT'),
+    last:(nameParts?.slice(1).join(' ')??baseTeacher.last).toLocaleUpperCase('it-IT'),
+    qualification:input.teacherQualification===undefined?baseTeacher.qualification:clean(input.teacherQualification,'Qualifica',120).toUpperCase()};
+  if(!teacher.qualification)fail('TESTO','Qualifica del maestro richiesta.');
   const start=resolveStart(input.data,input.inizio,input.offset);
   if(start<now)fail('TRASCORSA','La lezione è già iniziata: locandina promozionale non consentita.');
   if(!Number.isInteger(input.durata)||input.durata<15||input.durata>480)fail('DURATA','Durata richiesta: da 15 a 480 minuti interi.');
@@ -216,10 +219,11 @@ export async function renderPoster(input,context={}) {
     levelLayers.push({input:await sharp(separator,{raw:separatorInfo}).png().toBuffer(),left:layout.levelSeparator.left,top:layout.levelSeparator.top});
   }
   const t=plan.teacher;
-  const resized=await sharp(await readFile(assetPath('ASSET_PRONTI/'+t.file))).resize({height:t.height}).png().toBuffer();
+  const source=context.photoBytes??await readFile(assetPath('ASSET_PRONTI/'+t.file));
+  const resized=await sharp(source).resize({height:t.height}).png().toBuffer();
   const pm=await sharp(resized).metadata();
   const {data:alpha,info:photoInfo}=await sharp(resized).extract({left:0,top:0,width:Math.min(pm.width,layout.width-t.x),height:Math.min(pm.height,layout.height-t.y)}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
-  fadeTerminalAlpha(alpha,photoInfo,t.y,layout.terminalFade[input.maestro]);
+  fadeTerminalAlpha(alpha,photoInfo,t.y,layout.terminalFade[input.maestro]??layout.terminalFade.claudio);
   const photo=await sharp(alpha,{raw:photoInfo}).png().toBuffer();
   for(const b of bounds) {
     const area=b.row?{...layout[b.id],y:layout.infoRows[b.row].top,height:layout.infoRows[b.row].bottom-layout.infoRows[b.row].top}:layout[b.id];

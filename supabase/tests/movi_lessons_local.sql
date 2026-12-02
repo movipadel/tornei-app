@@ -24,6 +24,9 @@ BEGIN
   SELECT id INTO teacher_id FROM public.movi_lesson_teachers WHERE renderer_key='claudio';
   -- The local preview may already have a publishable Claudio contact.
   -- Isolate the readiness check inside this transaction; ROLLBACK restores the fixture.
+  UPDATE public.movi_lesson_offers o SET is_published=false, revision=o.revision+1
+    WHERE o.teacher_id=(SELECT id FROM public.movi_lesson_teachers WHERE renderer_key='claudio')
+      AND is_published AND starts_at>now();
   UPDATE public.movi_lesson_teachers SET whatsapp_public_consent_at=NULL,whatsapp=NULL WHERE id=teacher_id;
   BEGIN
     INSERT INTO public.movi_lesson_offers

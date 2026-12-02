@@ -18,11 +18,11 @@ export const lessonPresentation: Record<LessonKind, { title: string; color: stri
 export const lessonPublicTitle = (kind: LessonKind) => lessonPresentation[kind].title;
 
 export type LessonTeacher = {
-  id: string; renderer_key: 'claudio' | 'erika' | 'lorenzo'; full_name: string;
+  id: string; renderer_key: 'claudio' | 'erika' | 'lorenzo' | null; full_name: string;
   qualification: string; grammatical_gender: LessonTeacherGender;
   whatsapp: string | null; whatsapp_public_consent_at: string | null;
   has_whatsapp_consent?: boolean;
-  is_active: boolean; revision: number;
+  has_custom_photo: boolean; is_active: boolean; revision: number;
 };
 export type LessonOffer = {
   id: string; kind: LessonKind; teacher_id: string; venue: LessonVenue;

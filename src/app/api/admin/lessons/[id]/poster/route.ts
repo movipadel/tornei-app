@@ -1,5 +1,6 @@
 import { getCurrentOperator, guardOperatorPermission } from '@/lib/operatorAuthorization';
 import { getLessonOffer, lessonJson } from '@/lib/lessonsServer';
+import { lessonTeacherPhotoSource } from '@/lib/lessonTeacherPhotoServer';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,6 +37,7 @@ export async function GET(req: Request, context: Context) {
     const offsetHours = Number((parts.timeZoneName ?? '').match(/GMT\+([12])/)?.[1]);
     const offset = offsetHours === 2 ? '+02:00' : '+01:00';
     const { renderPoster } = await import('@/lib/lessonPosterV13/src/renderer.mjs');
+    const photoBytes = await lessonTeacherPhotoSource(offer.teacher.id);
     const { jpeg } = await renderPoster({
       tipologia: offer.kind, maestro: offer.teacher.renderer_key,
       teacherFullName: offer.teacher.full_name, teacherQualification: offer.teacher.qualification,
@@ -44,7 +46,7 @@ export async function GET(req: Request, context: Context) {
       durata: offer.duration_minutes, posti: offer.seats_available ?? undefined,
       livello: offer.level, gruppo: offer.audience_group, tema: offer.theme ?? undefined,
       descrizione: offer.description,
-    });
+    }, { photoBytes });
     // A concurrent edit or deletion invalidates the just-rendered bytes.
     const current = await getLessonOffer(id);
     if (!current || current.revision !== expected || current.teacher?.revision !== offer.teacher.revision || !current.teacher?.is_active) return lessonJson({ error: 'Locandina non più valida' }, 409);

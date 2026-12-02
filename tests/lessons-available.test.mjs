@@ -162,7 +162,8 @@ test('protected poster route renders the saved V1.3 offer as an in-memory JPEG',
       guardOperatorPermission: async () => null, getCurrentOperator: async () => ({ sid: 'synthetic-admin' }),
     } : name === '@/lib/lessonsServer' ? {
       getLessonOffer: async () => offer, lessonJson: (body, status) => Response.json(body, { status }),
-    } : name === '@/lib/lessonPosterV13/src/renderer.mjs' ? { renderPoster } : require(name),
+    } : name === '@/lib/lessonTeacherPhotoServer' ? { lessonTeacherPhotoSource: async () => null }
+      : name === '@/lib/lessonPosterV13/src/renderer.mjs' ? { renderPoster } : require(name),
   };
   vm.runInNewContext(code, box);
   const response = await box.exports.GET(

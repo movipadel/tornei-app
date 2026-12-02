@@ -27,4 +27,6 @@
 .error,.message{padding:12px 16px;border-radius:10px;border:1px solid var(--admin-danger-border);background:var(--admin-danger-bg);color:var(--admin-danger-text)}
 .message{border-color:var(--admin-success-border);background:var(--admin-success-bg);color:var(--admin-success-text)}
 .preview{display:block;width:min(100%,380px);height:auto;margin:12px auto;border-radius:12px}
+.teacherPhoto{display:block;max-width:min(100%,220px);max-height:300px;object-fit:contain;background:var(--admin-surface-2);border:1px solid var(--admin-border);border-radius:12px;margin:12px 0}
+.demo{border-top:1px solid var(--admin-border);margin-top:22px;padding-top:16px}.demo .actions{align-items:end}.demo .actions label{min-width:min(100%,230px);margin:0}
 @media(max-width:390px){.page{padding-inline:12px}.panel,.offer{padding:14px}.actions button{flex:1 1 130px}.actions .primary{flex-basis:100%}.filter{width:100%}}

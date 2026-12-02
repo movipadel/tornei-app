@@ -7,6 +7,32 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export const isLessonId = (value: string) => uuid.test(value);
 export const lessonJson = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 
+export function lessonTeacherInput(body: Record<string, unknown>, old?: { whatsapp: string | null; whatsapp_public_consent_at: string | null }) {
+  const full_name = String(body.full_name ?? '').trim().replace(/\s+/gu, ' ');
+  const qualification = String(body.qualification ?? '').trim().replace(/\s+/gu, ' ');
+  const whatsapp = String(body.whatsapp ?? '').trim() || null;
+  const grammatical_gender = body.grammatical_gender;
+  if (full_name.length < 3 || full_name.length > 100 || full_name.split(' ').length < 2 ||
+      qualification.length < 3 || qualification.length > 120 ||
+      (grammatical_gender !== 'maschile' && grammatical_gender !== 'femminile') ||
+      (whatsapp && !validWhatsapp(whatsapp)) ||
+      typeof body.is_active !== 'boolean' || typeof body.contact_authorized !== 'boolean') {
+    throw new Error('Dati maestro non validi');
+  }
+  const whatsapp_public_consent_at = body.contact_authorized && whatsapp
+    ? (whatsapp === old?.whatsapp && old.whatsapp_public_consent_at ? old.whatsapp_public_consent_at : new Date().toISOString())
+    : null;
+  return { full_name, qualification, grammatical_gender, whatsapp, whatsapp_public_consent_at, is_active: body.is_active };
+}
+
+export async function futurePublishedLessonOffers(teacherId: string) {
+  const { data, error } = await supabaseAdmin().from('movi_lesson_offers')
+    .select('id,starts_at').eq('teacher_id', teacherId).eq('is_published', true)
+    .gt('starts_at', new Date().toISOString()).order('starts_at').limit(100);
+  if (error) throw new Error('Verifica proposte non riuscita');
+  return data ?? [];
+}
+
 export async function readLessonBody(req: Request): Promise<Record<string, unknown>> {
   if (req.headers.get('content-type')?.split(';')[0] !== 'application/json') throw new Error('JSON richiesto');
   const reader = req.body?.getReader();
@@ -39,10 +65,12 @@ export function lessonMutationAllowed(req: Request) {
 
 export async function listLessonTeachers(): Promise<LessonTeacher[]> {
   const { data, error } = await supabaseAdmin().from('movi_lesson_teachers')
-    .select('id,renderer_key,full_name,qualification,grammatical_gender,whatsapp,whatsapp_public_consent_at,is_active,revision')
+    .select('id,renderer_key,full_name,qualification,grammatical_gender,whatsapp,whatsapp_public_consent_at,is_active,revision,poster_photo_path')
     .order('full_name');
   if (error) throw new Error('Maestri non disponibili');
-  return (data ?? []) as LessonTeacher[];
+  return (data ?? []).map(({ poster_photo_path, ...teacher }) => ({
+    ...teacher, has_custom_photo: Boolean(poster_photo_path),
+  })) as LessonTeacher[];
 }
 
 export async function listLessonOffers(publicOnly = false, limit = 100): Promise<LessonOffer[]> {
@@ -65,7 +93,7 @@ export async function listLessonOffers(publicOnly = false, limit = 100): Promise
       id: teacher.id, renderer_key: teacher.renderer_key, full_name: teacher.full_name,
       qualification: teacher.qualification, grammatical_gender: teacher.grammatical_gender,
       whatsapp: teacher.whatsapp, whatsapp_public_consent_at: null,
-      has_whatsapp_consent: true, is_active: true, revision: 0,
+      has_whatsapp_consent: true, has_custom_photo: false, is_active: true, revision: 0,
     } : teacher }];
   });
 }

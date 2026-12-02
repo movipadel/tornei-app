@@ -22,14 +22,26 @@ export function LessonsDashboard({ isAdmin }: { isAdmin: boolean }) {
   const [form, setForm] = useState<Form>(empty);
   const [area, setArea] = useState<'offers' | 'teachers'>('offers');
   const [teacherForm, setTeacherForm] = useState<LessonTeacher | null>(null);
+  const [teacherIsNew, setTeacherIsNew] = useState(false);
+  const [teacherPhoto, setTeacherPhoto] = useState<File | null>(null);
+  const [teacherPhotoUrl, setTeacherPhotoUrl] = useState<string | null>(null);
+  const [demoKind, setDemoKind] = useState<LessonKind>('disponibile');
+  const [demoUrl, setDemoUrl] = useState<string | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [shareText, setShareText] = useState('');
   const [error, setError] = useState(''); const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const pendingId = useRef<string | null>(null);
   const previewRef = useRef<Preview | null>(null);
+  const pendingTeacherId = useRef<string | null>(null);
+  const pendingPhotoRequestId = useRef<string | null>(null);
+  const teacherPhotoUrlRef = useRef<string | null>(null);
+  const demoUrlRef = useRef<string | null>(null);
   const clearPreview = useCallback(() => { if (previewRef.current) URL.revokeObjectURL(previewRef.current.url); previewRef.current = null; setPreview(null); }, []);
+  const clearDemo = useCallback(() => { if (demoUrlRef.current) URL.revokeObjectURL(demoUrlRef.current); demoUrlRef.current = null; setDemoUrl(null); }, []);
+  const clearTeacherPhoto = useCallback(() => { if (teacherPhotoUrlRef.current) URL.revokeObjectURL(teacherPhotoUrlRef.current); teacherPhotoUrlRef.current = null; setTeacherPhotoUrl(null); setTeacherPhoto(null); }, []);
   useEffect(() => () => { if (previewRef.current) URL.revokeObjectURL(previewRef.current.url); }, []);
+  useEffect(() => () => { if (teacherPhotoUrlRef.current) URL.revokeObjectURL(teacherPhotoUrlRef.current); if (demoUrlRef.current) URL.revokeObjectURL(demoUrlRef.current); }, []);
 
   const reload = useCallback(async () => {
     const r = await fetch('/api/admin/lessons', { cache: 'no-store' });
@@ -101,12 +113,69 @@ export function LessonsDashboard({ isAdmin }: { isAdmin: boolean }) {
   async function saveTeacher() {
     if (!teacherForm) return;
     setBusy(true); setError('');
+    let savedId: string | null = null;
     try {
-      const r = await fetch(`/api/admin/lessons/teachers/${teacherForm.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...teacherForm, contact_authorized: Boolean(teacherForm.whatsapp_public_consent_at) }) });
-      const j = await r.json(); if (!r.ok) throw Error(j.error || 'Maestro non salvato');
-      setTeacherForm(null); clearPreview(); await reload(); setMessage('Maestro aggiornato.');
-    } catch (e) { setError(e instanceof Error ? e.message : 'Maestro non salvato'); }
+      const id = teacherIsNew ? (pendingTeacherId.current ??= crypto.randomUUID()) : teacherForm.id;
+      const r = await fetch(teacherIsNew ? '/api/admin/lessons/teachers' : `/api/admin/lessons/teachers/${id}`, {
+        method: teacherIsNew ? 'POST' : 'PUT', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ...teacherForm, id, is_active: teacherIsNew ? false : teacherForm.is_active, contact_authorized: Boolean(teacherForm.whatsapp_public_consent_at) }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw Error(`${j.error || 'Maestro non salvato'}${j.blocking_offers?.length ? `: ${j.blocking_offers.map((o: { starts_at: string }) => niceDate(o.starts_at)).join(', ')}` : ''}`);
+      savedId = id;
+      let cleanupPending = false;
+      if (teacherPhoto) {
+        const upload = new FormData();
+        upload.set('photo', teacherPhoto); upload.set('revision', String(j.data.revision)); upload.set('request_id', pendingPhotoRequestId.current ??= crypto.randomUUID());
+        const photoResponse = await fetch(`/api/admin/lessons/teachers/${id}/photo`, { method: 'PUT', body: upload });
+        const photoResult = await photoResponse.json();
+        if (!photoResponse.ok) throw Error(`${photoResult.error || 'Fotografia non salvata'}. Il maestro è stato salvato; la fotografia precedente resta attiva.`);
+        cleanupPending = photoResult.data.cleanup_pending === true;
+        pendingPhotoRequestId.current = null;
+      }
+      pendingTeacherId.current = null; setTeacherIsNew(false); clearTeacherPhoto(); clearDemo(); clearPreview();
+      await reload();
+      const refreshed = await fetch('/api/admin/lessons/teachers', { cache: 'no-store' }).then(response => response.json());
+      setTeacherForm((refreshed.data as LessonTeacher[] | undefined)?.find(teacher => teacher.id === id) ?? null);
+      setMessage(cleanupPending ? 'Maestro salvato. La pulizia della fotografia precedente va completata.' : 'Maestro salvato. Verifica la locandina dimostrativa prima di attivarlo.');
+    } catch (e) {
+      if (savedId) {
+        pendingTeacherId.current = null; setTeacherIsNew(false);
+        const refreshed = await fetch('/api/admin/lessons/teachers', { cache: 'no-store' }).then(response => response.json()).catch(() => null);
+        setTeacherForm((refreshed?.data as LessonTeacher[] | undefined)?.find(teacher => teacher.id === savedId) ?? null);
+        await reload().catch(() => undefined);
+      }
+      setError(e instanceof Error ? e.message : 'Maestro non salvato');
+    }
     finally { setBusy(false); }
+  }
+
+  function chooseTeacherPhoto(file: File | null) {
+    clearTeacherPhoto(); clearDemo();
+    pendingPhotoRequestId.current = null;
+    if (!file) return;
+    teacherPhotoUrlRef.current = URL.createObjectURL(file);
+    setTeacherPhotoUrl(teacherPhotoUrlRef.current); setTeacherPhoto(file);
+  }
+
+  async function demoTeacherPoster() {
+    if (!teacherForm || teacherIsNew) return;
+    setBusy(true); setError(''); clearDemo();
+    try {
+      const response = await fetch(`/api/admin/lessons/teachers/${teacherForm.id}/demo-poster?kind=${demoKind}`, { cache: 'no-store' });
+      if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'image/jpeg') {
+        const result = await response.json(); throw Error(result.error || 'Anteprima non disponibile');
+      }
+      demoUrlRef.current = URL.createObjectURL(await response.blob()); setDemoUrl(demoUrlRef.current);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Anteprima non disponibile'); }
+    finally { setBusy(false); }
+  }
+
+  function addTeacher() {
+    pendingTeacherId.current = null; clearTeacherPhoto(); clearDemo();
+    setTeacherIsNew(true); setTeacherForm({ id: '', renderer_key: null, full_name: '', qualification: '', grammatical_gender: 'maschile',
+      whatsapp: null, whatsapp_public_consent_at: null, has_custom_photo: false, is_active: false, revision: 1 });
+    setError(''); setMessage('');
   }
 
   const published = offers.filter(o => o.is_published).length;
@@ -151,15 +220,21 @@ export function LessonsDashboard({ isAdmin }: { isAdmin: boolean }) {
             <button className={css.danger} disabled={busy} onClick={() => void remove(o)}>Elimina definitivamente</button></div>
         </article>)}</div>}</section>
       {preview && <section className={css.panel}><h2>Anteprima locandina</h2><img className={css.preview} src={preview.url} alt="Locandina della proposta selezionata"/><label>Messaggio WhatsApp<textarea rows={5} value={shareText} onChange={e => setShareText(e.target.value)}/></label><div className={css.actions}><button className={css.primary} disabled={busy} onClick={() => void share()}>Condividi su WhatsApp</button><button disabled={busy} onClick={() => void share(true)}>Scarica JPEG</button><button onClick={clearPreview}>Chiudi anteprima</button></div><p>Seleziona personalmente il destinatario. L’app non registra né verifica la consegna.</p></section>}
-    </> : isAdmin && <section className={css.panel}><h2>Maestri</h2><p>Recapito WhatsApp diffuso solo dopo conferma esplicita dell’autorizzazione.</p><div className={css.cards}>{teachers.map(t => <article className={css.offer} key={t.id}><h3>{t.full_name}</h3><p>{t.qualification}</p><p>{t.is_active ? 'Attivo' : 'Disattivato'} · {t.grammatical_gender === 'femminile' ? 'Forma femminile' : 'Forma maschile'}</p><button onClick={() => setTeacherForm(t)}>Gestisci maestro</button></article>)}</div>
-      {teacherForm && <div className={css.panel}><h3>{teacherForm.full_name}</h3><div className={css.grid}>
+    </> : isAdmin && <section className={css.panel}><div className={css.listHeading}><h2>Maestri</h2><div className={css.actions}><button className={css.primary} type="button" disabled={busy} onClick={addTeacher}>Aggiungi maestro</button></div></div><p>Recapito WhatsApp diffuso solo dopo conferma esplicita dell’autorizzazione.</p><div className={css.cards}>{teachers.map(t => <article className={css.offer} key={t.id}><h3>{t.full_name}</h3><p>{t.qualification}</p><p>{t.is_active ? 'Attivo' : 'Disattivato'} · {t.grammatical_gender === 'femminile' ? 'Forma femminile' : 'Forma maschile'}</p><button onClick={() => { clearTeacherPhoto(); clearDemo(); setTeacherIsNew(false); setTeacherForm(t); }}>Gestisci maestro</button></article>)}</div>
+      {teacherForm && <div className={css.panel}><h3>{teacherIsNew ? 'Aggiungi maestro' : teacherForm.full_name}</h3><div className={css.grid}>
         <label>Nome e cognome<input value={teacherForm.full_name} maxLength={100} onChange={e => setTeacherForm({ ...teacherForm, full_name: e.target.value })}/></label>
         <label>Qualifica<input value={teacherForm.qualification} maxLength={120} onChange={e => setTeacherForm({ ...teacherForm, qualification: e.target.value })}/></label>
         <label>Forma grammaticale<select value={teacherForm.grammatical_gender} onChange={e => setTeacherForm({ ...teacherForm, grammatical_gender: e.target.value as LessonTeacher['grammatical_gender'] })}><option value="maschile">Maschile: il maestro</option><option value="femminile">Femminile: la maestra</option></select></label>
         <label>WhatsApp pubblico (+prefisso internazionale)<input type="tel" value={teacherForm.whatsapp ?? ''} onChange={e => setTeacherForm({ ...teacherForm, whatsapp: e.target.value || null, whatsapp_public_consent_at: null })}/></label>
       </div><label className={css.checkbox}><input type="checkbox" checked={Boolean(teacherForm.whatsapp_public_consent_at)} onChange={e => setTeacherForm({ ...teacherForm, whatsapp_public_consent_at: e.target.checked ? new Date().toISOString() : null })}/> Confermo che il maestro autorizza la pubblicazione di questo recapito WhatsApp.</label>
-      <label className={css.checkbox}><input type="checkbox" checked={teacherForm.is_active} onChange={e => setTeacherForm({ ...teacherForm, is_active: e.target.checked })}/> Maestro attivo</label>
-      <div className={css.actions}><button className={css.primary} disabled={busy} onClick={() => void saveTeacher()}>Salva maestro</button><button onClick={() => setTeacherForm(null)}>Annulla</button></div></div>}
+      <label>Fotografia per locandine (PNG o WebP trasparente)<input type="file" accept="image/png,image/webp" onChange={e => chooseTeacherPhoto(e.target.files?.[0] ?? null)}/></label>
+      <p>Ritratto scontornato verticale: almeno 1425 px di altezza, proporzione larghezza/altezza tra 0,40 e 0,65, massimo 5 MiB. Verifica volto, corpo e qualifica nella locandina prima dell’attivazione.</p>
+      {(teacherPhotoUrl || (!teacherIsNew && (teacherForm.has_custom_photo || teacherForm.renderer_key))) && <img className={css.teacherPhoto} src={teacherPhotoUrl ?? `/api/admin/lessons/teachers/${teacherForm.id}/photo?revision=${teacherForm.revision}`} alt={`Fotografia di ${teacherForm.full_name || 'nuovo maestro'}`}/>}
+      <label className={css.checkbox}><input type="checkbox" disabled={teacherIsNew} checked={teacherForm.is_active} onChange={e => setTeacherForm({ ...teacherForm, is_active: e.target.checked })}/> Maestro attivo</label>
+      {teacherIsNew && <p>Il nuovo maestro viene creato inattivo. Dopo aver salvato la foto e verificato la locandina, potrai attivarlo.</p>}
+      <div className={css.actions}><button className={css.primary} disabled={busy} onClick={() => void saveTeacher()}>{teacherIsNew ? 'Crea maestro' : 'Salva maestro'}</button><button disabled={busy} onClick={() => { clearTeacherPhoto(); clearDemo(); setTeacherForm(null); setTeacherIsNew(false); }}>Annulla</button></div>
+      {!teacherIsNew && <div className={css.demo}><h3>Locandina dimostrativa</h3><p>Usa dati temporanei: non crea disponibilità, non pubblica e non condivide nulla.</p><div className={css.actions}><label>Tipologia<select value={demoKind} onChange={e => { setDemoKind(e.target.value as LessonKind); clearDemo(); }}>{(Object.keys(lessonPresentation) as LessonKind[]).map(kind => <option value={kind} key={kind}>{lessonPresentation[kind].title}</option>)}</select></label><button type="button" disabled={busy} onClick={() => void demoTeacherPoster()}>Genera anteprima</button></div>{demoUrl && <img className={css.preview} src={demoUrl} alt={`Locandina dimostrativa ${lessonPresentation[demoKind].title}`}/>}</div>}
+      </div>}
     </section>}
   </main>;
 }
